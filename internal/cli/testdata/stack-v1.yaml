@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+version: "1.0"
+name: _lab
+machines:
+  _node:
+    image: demo/base:latest
+    nics: {}
+    environment:
+      MODE: '${LITERAL}'
+      REGION:
+        value_from:
+          env: VMCTL_TEST_UNSET_REGION
+    x-metadata:
+      name: 42

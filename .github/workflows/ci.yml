@@ -1,0 +1,170 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Required CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  merge_group:
+    types:
+      - checks_requested
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: required-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-unit-tests:
+    name: Build and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/builder/go.sum
+
+      - name: Install just
+        env:
+          INSTALL_DIR: ${{ runner.temp }}/vm-tools/bin
+        run: ./install_just.sh
+
+      - name: Run host-safe tests
+        run: just test-short
+
+      - name: Build all commands
+        run: just build
+
+  schema-and-documentation:
+    name: Schema and documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.8.19"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: docs/uv.lock
+
+      - name: Install just
+        env:
+          INSTALL_DIR: ${{ runner.temp }}/vm-tools/bin
+        run: ./install_just.sh
+
+      - name: Install locked documentation dependencies
+        run: just sphinx-deps
+
+      - name: Generate schema bundle and check sources and examples
+        run: just sphinx-test
+
+      - name: Build documentation and check links
+        run: just sphinx-build
+
+  parallel-checks:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Formatting
+            command: just check-fmt
+            install_actionlint: false
+            install_analysis_tools: false
+          - name: Workflow lint
+            command: just actionlint
+            install_actionlint: true
+            install_analysis_tools: false
+          - name: Recovery tests
+            command: just test-recovery
+            install_actionlint: false
+            install_analysis_tools: false
+          - name: Static analysis
+            command: just check-static
+            install_actionlint: false
+            install_analysis_tools: true
+          - name: Repository checks
+            command: just check-repository
+            install_actionlint: false
+            install_analysis_tools: false
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/builder/go.sum
+
+      - name: Install just
+        env:
+          INSTALL_DIR: ${{ runner.temp }}/vm-tools/bin
+        run: ./install_just.sh
+
+      - name: Install repository check tools
+        if: matrix.name == 'Repository checks'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ripgrep
+
+      - name: Install actionlint
+        if: matrix.install_actionlint
+        run: just install-actionlint
+
+      - name: Install static analysis tools
+        if: matrix.install_analysis_tools
+        run: just install-check-tools
+
+      - name: Run check
+        env:
+          CHECK_COMMAND: ${{ matrix.command }}
+        run: bash -euo pipefail -c "$CHECK_COMMAND"
+
+  host-safe-and-static-checks:
+    name: Host-safe and static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs:
+      - parallel-checks
+    if: always()
+    steps:
+      - name: Require every parallel check
+        env:
+          PARALLEL_CHECKS_RESULT: ${{ needs.parallel-checks.result }}
+        run: |
+          if [[ "$PARALLEL_CHECKS_RESULT" == success ]]; then
+            exit 0
+          fi
+          echo "One or more required checks did not complete successfully" >&2
+          echo "  parallel checks result: $PARALLEL_CHECKS_RESULT" >&2
+          echo "  hint: inspect failed or skipped checks before merging" >&2
+          exit 1

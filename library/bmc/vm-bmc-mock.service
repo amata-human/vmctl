@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+[Unit]
+Description=Redfish BMC simulator with vm power control
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/libexec/vm-run-bmc-mock
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: library-pxe-arm64-services
+
+vms:
+  pxe:
+    arch: aarch64
+    firmware: /usr/share/qemu-efi-aarch64/QEMU_EFI.fd
+    image: library/pxe-arm64:latest
+    env:
+      PXE_CIDR: {value: 10.85.0.0/24}
+      PXE_ADDRESS: {value: 10.85.0.9/24}
+      PXE_GATEWAY: {value: 10.85.0.8}
+      PXE_DNS_SERVER: {value: 10.85.0.7}
+    nics:
+      - network: default
+        ip: 10.85.0.9/24
+        mac: "02:00:00:85:00:02"
+    wait_ready: true

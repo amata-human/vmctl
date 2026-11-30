@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.5"
+name: integration-device-membership
+devices:
+  link:
+    build: ./testdata/membership
+vms:
+  membership-host:
+    image: library/ubuntu-26.04-arm64:latest
+    firmware: /usr/share/qemu-efi-aarch64/QEMU_EFI.fd
+    accelerator: kvm
+    cpus: 1
+    memory_mib: 1024
+    allow_egress: true
+    wait_ready: true
+    env:
+      VM_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    devices:
+      client:
+        source: link
+        port: host
+  membership-dpu:
+    image: library/ubuntu-26.04-arm64:latest
+    firmware: /usr/share/qemu-efi-aarch64/QEMU_EFI.fd
+    accelerator: kvm
+    cpus: 1
+    memory_mib: 1024
+    allow_egress: true
+    wait_ready: true
+    env:
+      VM_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    devices:
+      client:
+        source: link
+        port: dpu
+      server:
+        source: link
+        port: server

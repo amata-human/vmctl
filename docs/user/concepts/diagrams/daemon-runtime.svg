@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="730" viewBox="0 0 900 730" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+  <!-- SPDX-License-Identifier: MIT -->
+  <title id="title">Vmctl daemon, resource catalogs, and independent runtime processes</title>
+  <desc id="desc">On one host, the vm CLI sends requests to one daemon running with the user's permissions. The daemon reads and saves resources in separate catalogs and launches and reconciles runtime processes for VMs and networking. Catalog examples include Image A, Image B, and Volume C; runtime examples include VM A, VM B, Net A, and Net C. Matching colors identify each resource type. Stopping the daemon preserves saved resources, and successfully launched VMs can continue running. When the daemon restarts, it reconciles saved state with running processes.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L8 5 L1 9" fill="none" stroke="#245fb2" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Inter, 'Segoe UI', Arial, sans-serif; fill: #183047; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .label { font-size: 22px; font-weight: 600; }
+    .detail { font-size: 20px; }
+    .muted { fill: #536982; }
+    .white { fill: #fff; }
+    .control { fill: none; stroke: #245fb2; stroke-width: 2; marker-end: url(#arrow); }
+    .tile { font-size: 19px; font-weight: 600; }
+  </style>
+  <rect width="900" height="730" rx="16" fill="#f3f6fa"/>
+  <text x="32" y="44" class="heading">One daemon, independent runtime processes</text>
+
+  <rect x="24" y="78" width="852" height="524" rx="12" fill="#fff" stroke="#b9c8da" stroke-width="2"/>
+  <text x="44" y="115" class="heading">One host · one user's permissions</text>
+
+  <rect x="44" y="166" width="280" height="88" rx="10" fill="#edf4ff" stroke="#245fb2" stroke-width="2"/>
+  <text x="184" y="202" text-anchor="middle" class="label">Vmctl CLI</text>
+  <text x="184" y="232" text-anchor="middle" class="detail" style="font-family: monospace">vm</text>
+  <path d="M324 210 H480" class="control"/>
+  <text x="402" y="193" text-anchor="middle" class="detail">Requests</text>
+
+  <rect x="484" y="166" width="372" height="88" rx="10" fill="#245fb2"/>
+  <text x="670" y="202" text-anchor="middle" class="label white">Vmctl daemon</text>
+  <text x="670" y="232" text-anchor="middle" class="detail white">One daemon for this user</text>
+
+  <path d="M560 254 V282 H230 V340" class="control"/>
+  <text x="250" y="320" class="detail">Read and save</text>
+  <path d="M670 254 V340" class="control"/>
+  <text x="690" y="292" class="detail">Launch and</text>
+  <text x="690" y="320" class="detail">reconcile</text>
+
+  <rect x="44" y="344" width="372" height="236" rx="10" fill="#faf7fd" stroke="#7b50b2" stroke-width="2"/>
+  <text x="64" y="378" class="label">Saved resource catalogs</text>
+  <rect x="60" y="396" width="96" height="160" rx="8" fill="#f3edf9" stroke="#7b50b2" stroke-width="2"/>
+  <text x="108" y="482" text-anchor="middle" class="tile">Image A</text>
+  <rect x="172" y="396" width="96" height="160" rx="8" fill="#f3edf9" stroke="#7b50b2" stroke-width="2"/>
+  <text x="220" y="482" text-anchor="middle" class="tile">Image B</text>
+  <rect x="284" y="396" width="96" height="160" rx="8" fill="#fff3df" stroke="#bc7b19" stroke-width="2"/>
+  <text x="332" y="482" text-anchor="middle" class="tile">Volume C</text>
+
+  <rect x="484" y="344" width="372" height="236" rx="10" fill="#f7fafb" stroke="#07868b" stroke-width="2"/>
+  <text x="504" y="378" class="label">Runtime processes</text>
+  <rect x="500" y="396" width="76" height="160" rx="8" fill="#e7efff" stroke="#245fb2" stroke-width="2"/>
+  <text x="538" y="482" text-anchor="middle" class="tile">VM A</text>
+  <rect x="584" y="396" width="76" height="160" rx="8" fill="#e7efff" stroke="#245fb2" stroke-width="2"/>
+  <text x="622" y="482" text-anchor="middle" class="tile">VM B</text>
+  <rect x="668" y="396" width="76" height="160" rx="8" fill="#e8f6f6" stroke="#07868b" stroke-width="2"/>
+  <text x="706" y="482" text-anchor="middle" class="tile">Net A</text>
+  <rect x="752" y="396" width="76" height="160" rx="8" fill="#e8f6f6" stroke="#07868b" stroke-width="2"/>
+  <text x="790" y="482" text-anchor="middle" class="tile">Net C</text>
+
+  <rect x="32" y="622" width="836" height="86" rx="10" fill="#e5edf6"/>
+  <text x="50" y="652" class="detail">Daemon stopped: saved resources remain; launched VMs can keep running.</text>
+  <text x="50" y="684" class="detail">Daemon restarted: reconcile saved state with running processes.</text>
+</svg>

@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: integration-l1-ubuntu-22-04
+
+vms:
+  l1:
+    image: integration/l1-ubuntu-22.04
+    cpus: 2
+    memory_mib: 4096
+    allow_egress: true
+    env:
+      VM_INTEGRATION_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    wait_ready: true
+    ready_timeout: 10m

@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.3"
+name: integration-stack-network-link
+
+networks:
+  admin:
+    mtu: 1500
+    link:
+      interface: admin-uplink
+  fabric:
+    mtu: 1500
+    link:
+      interface: fabric-uplink
+  private:
+    mtu: 1500
+
+vms:
+  client-a:
+    image: library/ubuntu-26.04-amd64:latest
+    nics:
+      - network: admin
+        mac: "02:00:00:91:00:10"
+      - network: fabric
+        mac: "02:00:00:92:00:10"
+      - network: private
+        mac: "02:00:00:93:00:10"
+    wait_ready: true
+  client-b:
+    image: library/ubuntu-26.04-amd64:latest
+    nics:
+      - network: admin
+        mac: "02:00:00:91:00:11"
+      - network: fabric
+        mac: "02:00:00:92:00:11"
+      - network: private
+        mac: "02:00:00:93:00:11"
+    wait_ready: true

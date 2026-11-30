@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: microk8s-lab
+
+images:
+  microk8s/ubuntu:
+    build: ubuntu-microk8s/amd64
+
+vms:
+  microk8s:
+    image: microk8s/ubuntu
+    arch: x86_64
+    accelerator: kvm
+    cpus: 2
+    memory_mib: 4096
+    allow_egress: true
+    publish:
+      - host_port: 8889
+        guest_port: 30080
+        protocol: tcp
+    wait_ready: true
+    ready_timeout: 15m

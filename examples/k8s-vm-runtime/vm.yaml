@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.3"
+name: k8s-vm-runtime
+
+networks:
+  bmc-admin:
+    mtu: 1500
+    link:
+      interface: admin-uplink
+  fabric:
+    mtu: 1500
+    link:
+      interface: fabric-uplink
+  private:
+    mtu: 1500
+
+vms:
+  client-a:
+    image:
+      tag: library/ubuntu-26.04-amd64:latest
+      build:
+        path: ../../library/roots/ubuntu-26.04-amd64/build
+    cpus: 1
+    memory_mib: 1024
+    nics:
+      - network: bmc-admin
+        mac: "02:00:00:91:00:10"
+      - network: fabric
+        mac: "02:00:00:92:00:10"
+      - network: private
+        mac: "02:00:00:93:00:10"
+    wait_ready: true
+    ready_timeout: 15m
+
+  client-b:
+    image:
+      tag: library/ubuntu-26.04-amd64:latest
+      build:
+        path: ../../library/roots/ubuntu-26.04-amd64/build
+    cpus: 1
+    memory_mib: 1024
+    nics:
+      - network: bmc-admin
+        mac: "02:00:00:91:00:11"
+      - network: fabric
+        mac: "02:00:00:92:00:11"
+      - network: private
+        mac: "02:00:00:93:00:11"
+    wait_ready: true
+    ready_timeout: 15m

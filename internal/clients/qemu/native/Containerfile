@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+ARG BASE_IMAGE=debian:13
+FROM ${BASE_IMAGE}
+RUN set -eux; \
+    if command -v apt-get >/dev/null; then \
+      apt-get update; \
+      apt-get install -y --no-install-recommends ca-certificates; \
+      rm -rf /var/lib/apt/lists/*; \
+    else \
+      dnf install -y ca-certificates; \
+      dnf clean all; \
+    fi
+COPY vm /usr/local/bin/vm

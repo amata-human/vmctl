@@ -1,0 +1,46 @@
+--- a/crates/bmc-mock/src/libvirt/mod.rs
++++ b/crates/bmc-mock/src/libvirt/mod.rs
+@@ -288,8 +288,8 @@
+         self.virsh(&[command, &self.config.domain]).await.map(drop)
+     }
+ 
+-    async fn start(&mut self) -> eyre::Result<()> {
+-        self.domain_command("start").await?;
++    async fn complete_boot_command(&mut self, command: &str) -> eyre::Result<()> {
++        self.domain_command(command).await?;
+         let restore_boot = std::mem::take(&mut self.restore_boot_after_power_on);
+         if restore_boot {
+             if let Some(system_state) = self.system_state.as_ref().and_then(Weak::upgrade) {
+@@ -298,6 +298,18 @@
+             self.restore_persistent_boot_order().await?;
+         }
+         Ok(())
++    }
++
++    async fn start(&mut self) -> eyre::Result<()> {
++        self.complete_boot_command("start").await
++    }
++
++    async fn reset_or_reboot(&mut self, command: &str) -> eyre::Result<()> {
++        if self.config.uri == "vm:///system" {
++            self.complete_boot_command(command).await
++        } else {
++            self.domain_command(command).await
++        }
+     }
+ 
+     async fn restore_persistent_boot_order(&self) -> eyre::Result<()> {
+@@ -607,11 +619,11 @@
+                 .await
+                 .map_err(ActionError::Internal),
+             GracefulRestart => self
+-                .domain_command("reboot")
++                .reset_or_reboot("reboot")
+                 .await
+                 .map_err(ActionError::Internal),
+             ForceRestart => self
+-                .domain_command("reset")
++                .reset_or_reboot("reset")
+                 .await
+                 .map_err(ActionError::Internal),
+             PowerCycle | FullPowerCycle => {

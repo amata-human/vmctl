@@ -1,0 +1,334 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: L1 host compatibility
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: l1-host-compatibility-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  l1-image-build:
+    name: Build and publish L1 compatibility images
+    runs-on:
+      group: nv-cpu-general
+      labels: linux-amd64-cpu16
+    timeout-minutes: 720
+    env:
+      NVCR_REPOSITORY: ${{ vars.NVCR_REPOSITORY }}
+      NVCR_USERNAME: $oauthtoken
+      VM_INTEGRATION_TAG: ${{ vars.VM_INTEGRATION_L1_TAG }}
+      VM_INTEGRATION_PUSH_REPLACE: "1"
+    steps:
+      - name: Check out source history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect changed image inputs
+        id: changes
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          # Workflow and harness changes do not alter image contents. Keep the
+          # supported image targets here so recipe changes can be scoped by OS.
+          all_bases=(debian-13 ubuntu-22.04 ubuntu-24.04 ubuntu-26.04 rocky-10.2)
+          selected_bases=()
+          if [[ "$EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" =~ ^0+$ ]]; then
+              selected_bases=("${all_bases[@]}")
+            else
+              # Shared build inputs affect every target. Per-OS recipe changes
+              # are selected individually below.
+              for path in \
+                integration/Dockerfile \
+                integration/Justfile \
+                integration/scripts/build.sh \
+                integration/scripts/lib.sh; do
+                status=0
+                git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- "$path" || status=$?
+                case "$status" in
+                  0) ;;
+                  1) selected_bases=("${all_bases[@]}"); break ;;
+                  *) exit "$status" ;;
+                esac
+              done
+              if [[ "${#selected_bases[@]}" == 0 ]]; then
+                for base in "${all_bases[@]}"; do
+                  status=0
+                  git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- \
+                    "integration/roots/$base" "integration/bases/$base" || status=$?
+                  case "$status" in
+                    0) ;;
+                    1) selected_bases+=("$base") ;;
+                    *) exit "$status" ;;
+                  esac
+                done
+              fi
+            fi
+          fi
+          rebuild=false
+          if [[ "${#selected_bases[@]}" != 0 ]]; then
+            rebuild=true
+          fi
+          printf 'rebuild=%s\n' "$rebuild" >> "$GITHUB_OUTPUT"
+          printf 'bases=%s\n' "${selected_bases[*]}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Go
+        if: steps.changes.outputs.rebuild == 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/builder/go.sum
+
+      - name: Install just
+        if: steps.changes.outputs.rebuild == 'true'
+        env:
+          INSTALL_DIR: ${{ runner.temp }}/vm-tools/bin
+        run: ./install_just.sh
+
+      - name: Prepare VM environment
+        if: steps.changes.outputs.rebuild == 'true'
+        uses: ./.github/actions/prep-environment
+
+      - name: Isolate Docker credentials
+        if: steps.changes.outputs.rebuild == 'true'
+        run: printf 'DOCKER_CONFIG=%s/vm-docker\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Validate registry configuration
+        if: steps.changes.outputs.rebuild == 'true'
+        env:
+          NGC_CLI_API_KEY: ${{ secrets.NGC_CLI_API_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "$NVCR_REPOSITORY" ]] || { printf 'Missing GitHub Actions variable NVCR_REPOSITORY.\n' >&2; exit 1; }
+          [[ -n "$VM_INTEGRATION_TAG" ]] || { printf 'Missing GitHub Actions variable VM_INTEGRATION_L1_TAG.\n' >&2; exit 1; }
+          [[ -n "$NGC_CLI_API_KEY" ]] || { printf 'Missing GitHub Actions secret NGC_CLI_API_KEY.\n' >&2; exit 1; }
+
+      - name: Log in to NVCR
+        if: steps.changes.outputs.rebuild == 'true'
+        env:
+          NGC_CLI_API_KEY: ${{ secrets.NGC_CLI_API_KEY }}
+        run: |
+          install -d -m 0700 "$DOCKER_CONFIG"
+          printf '%s' "$NGC_CLI_API_KEY" | docker login nvcr.io --username "$NVCR_USERNAME" --password-stdin
+
+      - name: Build and publish L1 compatibility images
+        if: steps.changes.outputs.rebuild == 'true'
+        env:
+          VM_INTEGRATION_BASES: ${{ steps.changes.outputs.bases }}
+        run: just --justfile integration/Justfile build-push
+
+      - name: Log out of NVCR
+        if: always() && steps.changes.outputs.rebuild == 'true'
+        run: docker logout nvcr.io || true
+
+      - name: Remove Docker credentials
+        if: always() && steps.changes.outputs.rebuild == 'true'
+        run: |
+          case "${DOCKER_CONFIG:-}" in
+            "$RUNNER_TEMP"/*) rm -rf -- "$DOCKER_CONFIG" ;;
+            "") ;;
+            *) printf 'Refusing unsafe Docker-config cleanup: %s\n' "$DOCKER_CONFIG" >&2; exit 1 ;;
+          esac
+
+  l1-compatibility:
+    name: L1 compatibility (${{ matrix.base }})${{ matrix.base != 'debian-13' && ' + native QEMU' || '' }}
+    needs:
+      - l1-image-build
+    runs-on:
+      group: nv-cpu-general
+      labels: linux-amd64-cpu16
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        base:
+          - debian-13
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-26.04
+          - rocky-10.2
+    env:
+      NVCR_REPOSITORY: ${{ vars.NVCR_REPOSITORY }}
+      NVCR_USERNAME: $oauthtoken
+      VM_INTEGRATION_TAG: ${{ vars.VM_INTEGRATION_L1_TAG }}
+      VM_INTEGRATION_BASES: ${{ matrix.base }}
+      VM_INTEGRATION_RUN_ID: github-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.base }}
+      VM_INTEGRATION_SOURCE_REVISION: ${{ github.sha }}
+    steps:
+      - name: Check out source revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Analyze storage before setup
+        run: bash scripts/analyze-l1-storage.sh baseline
+
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/builder/go.sum
+
+      - name: Install just
+        env:
+          INSTALL_DIR: ${{ runner.temp }}/vm-tools/bin
+        run: ./install_just.sh
+
+      - name: Prepare VM environment
+        uses: ./.github/actions/prep-environment
+
+      - name: Install compatibility result helper
+        shell: bash
+        run: |
+          install -d "$RUNNER_TEMP/vm-tools/bin"
+          go build -o "$RUNNER_TEMP/vm-tools/bin/vm-integration-result" ./integration/cmd/result
+
+      - name: Analyze storage after setup
+        run: bash scripts/analyze-l1-storage.sh after-setup
+
+      - name: Validate runner hardware
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(uname -m)" != x86_64 ]]; then
+            printf 'L1 compatibility requires x86_64; observed %s.\n' "$(uname -m)" >&2
+            exit 1
+          fi
+          for device in /dev/vhost-vsock /dev/net/tun; do
+            if [[ ! -c "$device" ]]; then
+              printf 'L1 compatibility requires character device %s.\n' "$device" >&2
+              exit 1
+            fi
+          done
+          if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
+            printf 'L1 compatibility will use KVM acceleration.\n'
+          else
+            printf 'L1 compatibility will use QEMU TCG.\n'
+          fi
+          memory_kib=$(awk '/^MemAvailable:/ { print $2; exit }' /proc/meminfo)
+          if [[ ! "$memory_kib" =~ ^[0-9]+$ ]] || (( memory_kib < 5 * 1024 * 1024 )); then
+            printf 'L1 compatibility requires 5 GiB available memory; observed %s KiB.\n' "${memory_kib:-unknown}" >&2
+            exit 1
+          fi
+          # Image builds and compatibility state live in the checkout. The
+          # runner's temporary directory may be on a separate filesystem.
+          storage_bytes=$(df -PB1 -- "$GITHUB_WORKSPACE/integration" | awk 'NR == 2 { print $4; exit }')
+          if [[ ! "$storage_bytes" =~ ^[0-9]+$ ]] || (( storage_bytes < 10 * 1024 * 1024 * 1024 )); then
+            printf 'L1 compatibility requires 10 GiB available storage at %s; observed %s bytes.\n' "$GITHUB_WORKSPACE/integration" "${storage_bytes:-unknown}" >&2
+            exit 1
+          fi
+          printf 'L1 compatibility storage: %s bytes available at %s.\n' "$storage_bytes" "$GITHUB_WORKSPACE/integration"
+          command -v docker
+          command -v sudo
+          docker info
+
+      - name: Isolate Docker credentials
+        run: printf 'DOCKER_CONFIG=%s/vm-docker\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Validate runner configuration
+        env:
+          NGC_CLI_API_KEY: ${{ secrets.NGC_CLI_API_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "$NVCR_REPOSITORY" ]] || { printf 'Missing GitHub Actions variable NVCR_REPOSITORY.\n' >&2; exit 1; }
+          [[ -n "$VM_INTEGRATION_TAG" ]] || { printf 'Missing GitHub Actions variable VM_INTEGRATION_L1_TAG.\n' >&2; exit 1; }
+          [[ -n "$NGC_CLI_API_KEY" ]] || { printf 'Missing GitHub Actions secret NGC_CLI_API_KEY.\n' >&2; exit 1; }
+          command -v just
+
+      - name: Log in to NVCR
+        env:
+          NGC_CLI_API_KEY: ${{ secrets.NGC_CLI_API_KEY }}
+        run: |
+          install -d -m 0700 "$DOCKER_CONFIG"
+          printf '%s' "$NGC_CLI_API_KEY" | docker login nvcr.io --username "$NVCR_USERNAME" --password-stdin
+
+      - name: Build native QEMU and passt in matching Docker image
+        run: |
+          artifact_directory="$GITHUB_WORKSPACE/integration/.work/$VM_INTEGRATION_RUN_ID/native-qemu-artifact"
+          build_mode=both
+          if [[ "$VM_INTEGRATION_BASES" == debian-13 ]]; then
+            build_mode=passt-only
+          fi
+          scripts/build-native-qemu-container.sh "$VM_INTEGRATION_BASES" "$artifact_directory" "$build_mode"
+
+      - name: Verify native QEMU host setup under TCG
+        if: matrix.base != 'debian-13'
+        env:
+          VM_INTEGRATION_VM_BINARY: vm
+          VM_INTEGRATION_PULL_REMOTE: "1"
+          VM_INTEGRATION_NATIVE_QEMU_BUILD_ROOT: ${{ github.workspace }}/integration/.work/${{ env.VM_INTEGRATION_RUN_ID }}/native-qemu-runtime
+          VM_INTEGRATION_STATE_DIR: ${{ github.workspace }}/integration/.state/${{ env.VM_INTEGRATION_RUN_ID }}/native-qemu
+        run: |
+          artifact_directory="$GITHUB_WORKSPACE/integration/.work/$VM_INTEGRATION_RUN_ID/native-qemu-artifact"
+          integration/scripts/test-native-qemu-vm.sh "$VM_INTEGRATION_BASES" "$artifact_directory"
+
+      - name: Retain native QEMU TCG diagnostics
+        if: always() && matrix.base != 'debian-13'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-qemu-tcg-diagnostics-${{ matrix.base }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: integration/.work/${{ env.VM_INTEGRATION_RUN_ID }}/native-qemu-runtime/diagnostics
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Run L1 host compatibility
+        id: compatibility
+        env:
+          VM_INTEGRATION_PASST_ARTIFACT_DIRECTORY: ${{ github.workspace }}/integration/.work/github-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.base }}/native-qemu-artifact
+        run: integration/scripts/run-l1-compat.sh
+
+      - name: Analyze storage after L1
+        if: always()
+        run: bash scripts/analyze-l1-storage.sh after-l1
+
+      - name: Retain L1 compatibility manifests
+        if: always() && steps.compatibility.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: l1-compatibility-${{ matrix.base }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: integration/.work/${{ env.VM_INTEGRATION_RUN_ID }}/results
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Log out of NVCR
+        if: always()
+        run: docker logout nvcr.io || true
+
+      - name: Remove per-run state
+        if: always()
+        run: |
+          run_root="$GITHUB_WORKSPACE/integration/.work/$VM_INTEGRATION_RUN_ID"
+          state_root="$GITHUB_WORKSPACE/integration/.state/$VM_INTEGRATION_RUN_ID"
+          case "$run_root" in
+            "$GITHUB_WORKSPACE"/integration/.work/github-*) rm -rf -- "$run_root" ;;
+            *) printf 'Refusing unsafe run-root cleanup: %s\n' "$run_root" >&2; exit 1 ;;
+          esac
+          case "$state_root" in
+            "$GITHUB_WORKSPACE"/integration/.state/github-*) rm -rf -- "$state_root" ;;
+            *) printf 'Refusing unsafe state-root cleanup: %s\n' "$state_root" >&2; exit 1 ;;
+          esac
+          case "${DOCKER_CONFIG:-}" in
+            "$RUNNER_TEMP"/*) rm -rf -- "$DOCKER_CONFIG" ;;
+            "") ;;
+            *) printf 'Refusing unsafe Docker-config cleanup: %s\n' "$DOCKER_CONFIG" >&2; exit 1 ;;
+          esac

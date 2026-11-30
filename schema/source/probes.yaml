@@ -1,0 +1,312 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Edit this source; schema/build.py generates the standalone schema.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  probes:
+    title: Readiness and health probe overrides
+    description: >-
+      Replace an image's complete readiness or health slot, or disable it. Omitted
+      slots inherit the image registration; supplied slots are not partially merged.
+      At least one slot is required. Health is an observation requested by the user,
+      not a continuous restart controller. Metadata does not affect probe behavior.
+    type: object
+    additionalProperties: false
+    properties:
+      version:
+        description: Integer probe-format version; independent of the stack version.
+        type: integer
+        const: 1
+        default: 1
+      readiness:
+        description: >-
+          Startup readiness override, or disabled to remove inherited readiness.
+          Omission inherits the image slot. Selection of dependency readiness gates
+          is separate from this probe definition.
+        $ref: '#/$defs/probeReadinessSlot'
+      health:
+        description: >-
+          On-demand health override, or disabled to remove inherited health.
+          Omission inherits the image slot; this does not schedule periodic checks.
+        $ref: '#/$defs/probeHealthSlot'
+      x-metadata:
+        description: Arbitrary descriptive data for this probe configuration.
+        $ref: 'shared.yaml#/$defs/metadata'
+    anyOf:
+      - required: [readiness]
+      - required: [health]
+    examples:
+      - version: 1
+        readiness:
+          provider: ssh
+        health: disabled
+
+  probeReadinessSlot:
+    title: Readiness slot
+    description: A complete readiness provider configuration or the literal disabled.
+    oneOf:
+      - description: Remove inherited readiness without adding a replacement provider.
+        type: string
+        const: disabled
+      - $ref: '#/$defs/probeSshReadiness'
+      - $ref: '#/$defs/probeGuestAgent'
+      - $ref: '#/$defs/probeHttp'
+      - $ref: '#/$defs/probeCloudInit'
+
+  probeHealthSlot:
+    title: Health slot
+    description: >-
+      A complete health provider configuration or the literal disabled. Cloud-init
+      and SSH reboot-transition gating are readiness-only and are rejected here.
+    oneOf:
+      - description: Remove inherited health without adding a replacement provider.
+        type: string
+        const: disabled
+      - $ref: '#/$defs/probeSshHealth'
+      - $ref: '#/$defs/probeGuestAgent'
+      - $ref: '#/$defs/probeHttp'
+
+  probeDuration:
+    title: Probe duration
+    description: >-
+      Nonnegative Go duration string such as 500ms or 2s. Zero selects the field's
+      default. The normalized duration must be greater than zero and at most 10m;
+      runtime validation must check the combined duration, precision, and overflow.
+    type: string
+    pattern: '^(?:\+?(?:(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:ns|us|µs|μs|ms|s|m|h))+|\+?0)(?![\s\S])'
+    examples: [500ms, 2s, 1m30s, '0s', '0']
+
+  probeTiming:
+    title: Common probe timing and metadata
+    description: >-
+      Shared probe controls. Attempts bounds one check's retry group; an overall
+      readiness wait may repeat checks until its separate deadline. Provider
+      schemas close the object after these properties have been evaluated.
+    type: object
+    properties:
+      timeout:
+        description: >-
+          Per-attempt timeout. Omission or zero selects 3s; normalized values must
+          be greater than zero and at most 10m. A timeout stops waiting, not
+          necessarily the guest process.
+        $ref: '#/$defs/probeDuration'
+        default: 3s
+      interval:
+        description: >-
+          Delay between attempts. Omission or zero selects 1s; normalized values
+          must be greater than zero and at most 10m.
+        $ref: '#/$defs/probeDuration'
+        default: 1s
+      attempts:
+        description: >-
+          Attempts in one check's retry group. Omission or zero selects one attempt;
+          the normalized value must be from 1 through 100.
+        type: integer
+        minimum: 0
+        maximum: 100
+        default: 1
+      x-metadata:
+        description: Arbitrary descriptive data for this provider configuration.
+        $ref: 'shared.yaml#/$defs/metadata'
+
+  probeCommand:
+    title: Probe command arguments
+    description: >-
+      Ordered executable and argument strings, with no implicit shell. At most 128
+      arguments, each without NUL. SSH accepts an empty list for a banner-only check;
+      guest-agent additionally requires a nonempty first executable.
+    type: array
+    maxItems: 128
+    items:
+      description: One literal argument; empty strings are allowed except for a required executable.
+      type: string
+      pattern: '^[^\u0000]*(?![\s\S])'
+    examples:
+      - [/bin/true]
+      - [/bin/echo, '']
+
+  probeSshReadiness:
+    title: SSH readiness probe
+    description: >-
+      Check an SSH banner on AF_VSOCK port 22 when command is omitted or empty;
+      otherwise execute the argument vector using managed SSH credentials and
+      require exit status zero. Reboot transitions apply only to readiness.
+    type: object
+    allOf:
+      - $ref: '#/$defs/probeTiming'
+    properties:
+      provider:
+        description: Select the SSH readiness provider.
+        type: string
+        const: ssh
+      user:
+        description: >-
+          SSH command user. Omission or an empty string uses the machine/image SSH
+          user. Banner-only checks do not use this setting.
+        type: string
+      command:
+        description: Command argument vector; omission or an empty list selects a banner-only check.
+        $ref: '#/$defs/probeCommand'
+      reboots:
+        description: >-
+          Required SSH availability transitions, from 0 through 100. Normally zero;
+          for network-boot images, effective zero selects one transition, including
+          an explicitly supplied zero. This conditional default is resolved at runtime.
+        type: integer
+        minimum: 0
+        maximum: 100
+    required: [provider]
+    unevaluatedProperties: false
+    examples:
+      - provider: ssh
+        reboots: 1
+
+  probeSshHealth:
+    title: SSH health probe
+    description: >-
+      Check an SSH banner on AF_VSOCK port 22, or execute a command using managed SSH
+      credentials and require exit status zero. Reboot-transition gating is not a
+      health-probe setting.
+    type: object
+    allOf:
+      - $ref: '#/$defs/probeTiming'
+    properties:
+      provider:
+        description: Select the SSH health provider.
+        type: string
+        const: ssh
+      user:
+        description: >-
+          SSH command user. Omission or an empty string uses the machine/image SSH
+          user. Banner-only checks do not use this setting.
+        type: string
+      command:
+        description: Command argument vector; omission or an empty list selects a banner-only check.
+        $ref: '#/$defs/probeCommand'
+    required: [provider]
+    unevaluatedProperties: false
+
+  probeGuestAgent:
+    title: Guest-agent probe
+    description: >-
+      Run an argument vector through the machine-private QEMU Guest Agent and poll
+      for exit status zero. The command requires a nonempty executable; a timeout
+      stops waiting and does not claim to terminate the guest process.
+    type: object
+    allOf:
+      - $ref: '#/$defs/probeTiming'
+    properties:
+      provider:
+        description: Select the QEMU Guest Agent command provider.
+        type: string
+        const: guest-agent
+      command:
+        description: >-
+          Required executable and arguments. The first string must be nonempty;
+          arguments are literal and no shell is introduced automatically.
+        $ref: '#/$defs/probeCommand'
+        minItems: 1
+        prefixItems:
+          - description: Nonempty executable name or path; no implicit shell is used.
+            type: string
+            minLength: 1
+    required: [provider, command]
+    unevaluatedProperties: false
+    examples:
+      - provider: guest-agent
+        command: [/bin/true]
+
+  probeHttp:
+    title: HTTP probe over AF_VSOCK
+    description: >-
+      Perform GET or HEAD over AF_VSOCK. Redirects are not followed. Network-IP
+      transport, TLS, credentials, request bodies, and secret storage are not
+      available through this probe configuration.
+    type: object
+    allOf:
+      - $ref: '#/$defs/probeTiming'
+    properties:
+      provider:
+        description: Select the HTTP provider.
+        type: string
+        const: http
+      transport:
+        description: HTTP transport; only AF_VSOCK is supported.
+        type: string
+        const: vsock
+        default: vsock
+      port:
+        description: Required AF_VSOCK port, from 1 through 4294967295; this is not a TCP port.
+        type: integer
+        minimum: 1
+        maximum: 4294967295
+      path:
+        description: HTTP request path beginning with a slash; omission selects /.
+        type: string
+        pattern: '^/'
+        default: /
+      method:
+        description: HTTP request method; omission selects GET.
+        type: string
+        enum: [GET, HEAD]
+        default: GET
+      success_statuses:
+        description: >-
+          Accepted HTTP response codes, each from 100 through 599. Omission or an
+          empty list selects all codes from 200 through 299. Order does not affect
+          probe success and duplicate codes have no additional effect.
+        type: array
+        items:
+          description: One accepted HTTP response status code.
+          type: integer
+          minimum: 100
+          maximum: 599
+        examples:
+          - [200, 204]
+    required: [provider, port]
+    unevaluatedProperties: false
+    examples:
+      - provider: http
+        port: 8080
+        path: /healthz
+
+  probeCloudInit:
+    title: Cloud-init serial readiness probe
+    description: >-
+      Read exact success or failure markers from the current boot's durable serial
+      log. This provider is readiness-only. Runtime validation must enforce distinct
+      markers and a maximum of 256 UTF-8 bytes per marker; maxLength here bounds
+      Unicode characters and is not a byte-count check.
+    type: object
+    allOf:
+      - $ref: '#/$defs/probeTiming'
+    properties:
+      provider:
+        description: Select cloud-init readiness detection from serial markers.
+        type: string
+        const: cloud-init
+      transport:
+        description: Marker transport; only the current boot's serial log is supported.
+        type: string
+        const: serial
+        default: serial
+      success_marker:
+        description: >-
+          Required nonempty success marker, at most 256 UTF-8 bytes, distinct from
+          failure_marker. Byte count and inequality require semantic validation.
+        type: string
+        minLength: 1
+        maxLength: 256
+      failure_marker:
+        description: >-
+          Required nonempty failure marker, at most 256 UTF-8 bytes, distinct from
+          success_marker. Encountering it terminates the readiness wait.
+        type: string
+        minLength: 1
+        maxLength: 256
+    required: [provider, success_marker, failure_marker]
+    unevaluatedProperties: false
+    examples:
+      - provider: cloud-init
+        success_marker: READY
+        failure_marker: FAILED

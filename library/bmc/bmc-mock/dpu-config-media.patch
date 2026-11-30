@@ -1,0 +1,15 @@
+--- a/crates/bmc-mock/src/main.rs
++++ b/crates/bmc-mock/src/main.rs
+@@ -293,7 +293,11 @@
+                     media_types: vec![Cow::Borrowed("CD"), Cow::Borrowed("DVD")],
+                 },
+             ]),
+-            MachineRole::Dpu => None,
++            MachineRole::Dpu => Some(vec![VirtualMediaDeviceConfig {
++                id: Cow::Borrowed("ConfigCd"),
++                name: Cow::Borrowed("Configuration Virtual CD"),
++                media_types: vec![Cow::Borrowed("CD"), Cow::Borrowed("DVD")],
++            }]),
+         }
+     }
+ }

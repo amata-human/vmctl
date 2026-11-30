@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1145" viewBox="0 0 2200 1145" role="img" aria-label="DPU client interfaces · target">
+<desc>Target DPU client interfaces. Guest OS software sits above an explicit boundary; all device models and frontend services sit outside the OS. Linux drivers access BAR0 and BAR2, MFT uses PCI VSC, and mlx5-control uses BAR1. The native frontend provides DMA and MSI-X. All packets and firmware-control requests go to the server; no direct host-client connection is shown.</desc>
+<!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+<!-- SPDX-License-Identifier: MIT -->
+<defs>
+<marker id="data" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1 L8 5 L2 9" fill="none" stroke="#2876b7" stroke-width="1.7"/></marker>
+<marker id="ctrl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1 L8 5 L2 9" fill="none" stroke="#39824f" stroke-width="1.7"/></marker>
+<marker id="neutral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1 L8 5 L2 9" fill="none" stroke="#78909a" stroke-width="1.7"/></marker>
+</defs><style>text{font-family:Inter,Segoe UI,Arial,sans-serif;fill:#203d49}</style>
+<rect width="2200" height="1145" fill="white"/><rect x="60" y="48" width="5" height="40" rx="2" fill="#76b900"/>
+<text x="83" y="80" text-anchor="start" font-size="32" font-weight="650" style="fill:#203d49">DPU client interfaces · target</text>
+<rect x="60" y="160" width="2080" height="290" rx="18" fill="#f5f8f9" stroke="#bdccd2" stroke-width="1.7"/>
+<text x="118" y="195" text-anchor="start" font-size="22" font-weight="650" style="fill:#203d49">DPU OS</text>
+<rect x="90" y="255" width="450" height="125" rx="12" fill="#fff" stroke="#9bb7bf" stroke-width="1.8"/>
+<text x="315.0" y="326.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">mlx5 driver / OVS</text>
+<rect x="600" y="255" width="450" height="125" rx="12" fill="#fff" stroke="#9bb7bf" stroke-width="1.8"/>
+<text x="825.0" y="326.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">MFT tools</text>
+<rect x="1110" y="255" width="430" height="125" rx="12" fill="#fff" stroke="#9bb7bf" stroke-width="1.8"/>
+<text x="1325.0" y="326.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">mlx5-control</text>
+<rect x="1600" y="255" width="510" height="125" rx="12" fill="#fff" stroke="#9bb7bf" stroke-width="1.8"/>
+<text x="1855.0" y="326.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">Guest memory</text>
+<text x="825" y="417" text-anchor="middle" font-size="19" font-weight="500" style="fill:#59717c">mlxconfig · mlxprivhost · mlxreg</text>
+<rect x="60" y="500" width="1500" height="370" rx="18" fill="#f5f8f9" stroke="#bdccd2" stroke-width="1.7"/>
+<text x="118" y="535" text-anchor="start" font-size="22" font-weight="650" style="fill:#203d49">DPU client · QEMU device model</text>
+<rect x="90" y="585" width="420" height="95" rx="12" fill="#edf5f7" stroke="#709baa" stroke-width="1.8"/>
+<text x="300.0" y="641.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">BAR0 / BAR2</text>
+<rect x="585" y="585" width="435" height="95" rx="12" fill="#eff7f1" stroke="#83a78d" stroke-width="1.8"/>
+<text x="802.5" y="641.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">PCI VSC</text>
+<rect x="1085" y="585" width="435" height="95" rx="12" fill="#eff7f1" stroke="#83a78d" stroke-width="1.8"/>
+<text x="1302.5" y="641.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">BAR1</text>
+<rect x="90" y="740" width="420" height="95" rx="12" fill="#edf5f7" stroke="#709baa" stroke-width="1.8"/>
+<text x="300.0" y="796.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">Queues / switching</text>
+<rect x="585" y="740" width="435" height="95" rx="12" fill="#eff7f1" stroke="#83a78d" stroke-width="1.8"/>
+<text x="802.5" y="796.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">MFT gateway</text>
+<rect x="1085" y="740" width="435" height="95" rx="12" fill="#eff7f1" stroke="#83a78d" stroke-width="1.8"/>
+<text x="1302.5" y="796.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">Control</text>
+<path d="M315 380 V500" fill="none" stroke="#78909a" stroke-width="2.2" marker-end="url(#neutral)" marker-start="url(#neutral)"/>
+<path d="M315 555 V585" fill="none" stroke="#78909a" stroke-width="2.2" marker-end="url(#neutral)" marker-start="url(#neutral)"/>
+<path d="M825 450 V500" fill="none" stroke="#39824f" stroke-width="2.2" marker-end="url(#ctrl)" marker-start="url(#ctrl)" stroke-dasharray="7 6"/>
+<path d="M825 555 V585" fill="none" stroke="#39824f" stroke-width="2.2" marker-end="url(#ctrl)" marker-start="url(#ctrl)" stroke-dasharray="7 6"/>
+<path d="M1325 380 V500" fill="none" stroke="#39824f" stroke-width="2.2" marker-end="url(#ctrl)" marker-start="url(#ctrl)" stroke-dasharray="7 6"/>
+<path d="M1325 555 V585" fill="none" stroke="#39824f" stroke-width="2.2" marker-end="url(#ctrl)" marker-start="url(#ctrl)" stroke-dasharray="7 6"/>
+<path d="M300 680 V740" fill="none" stroke="#78909a" stroke-width="2.2" marker-end="url(#neutral)" marker-start="url(#neutral)"/>
+<path d="M803 680 V740" fill="none" stroke="#39824f" stroke-width="2.2" marker-end="url(#ctrl)" marker-start="url(#ctrl)" stroke-dasharray="7 6"/>
+<path d="M1303 680 V740" fill="none" stroke="#39824f" stroke-width="2.2" marker-end="url(#ctrl)" marker-start="url(#ctrl)" stroke-dasharray="7 6"/>
+<rect x="1680" y="540" width="460" height="115" rx="12" fill="#edf5f7" stroke="#709baa" stroke-width="1.8"/>
+<text x="1910.0" y="606.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">DMA / MSI-X</text>
+<path d="M1855 380 V540" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<path d="M1680 598 H1620 V707 H475 V740" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<rect x="1680" y="895" width="460" height="145" rx="12" fill="#edf5f7" stroke="#709baa" stroke-width="1.8"/>
+<text x="1910.0" y="976.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">Server</text>
+<path d="M300 835 V985 H1680" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<path d="M803 835 V903 H1588 V925 H1680" fill="none" stroke="#39824f" stroke-width="2.2" marker-end="url(#ctrl)" stroke-dasharray="7 6"/>
+<path d="M1303 835 V903" fill="none" stroke="#39824f" stroke-width="2.2" marker-end="url(#ctrl)" stroke-dasharray="7 6"/>
+<text x="730" y="965" text-anchor="start" font-size="20" font-weight="500" style="fill:#2876b7">All packets</text>
+<g id="component-icon-0" transform="translate(80 173) scale(0.8)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="28" height="20" rx="3"/><path d="M7 12h18 M7 20h2 M15 20h2 M6 26v3 M26 26v3"/></g>
+<g id="component-icon-1" transform="translate(110 301.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v7 M22 3v7 M7 10h18v7a9 9 0 0 1-18 0Z M16 26v5"/></g>
+<g id="component-icon-2" transform="translate(620 301.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="28" height="24" rx="3"/><path d="m8 11 5 5-5 5 M18 21h6"/></g>
+<g id="component-icon-3" transform="translate(1130 301.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="28" height="24" rx="3"/><path d="m8 11 5 5-5 5 M18 21h6"/></g>
+<g id="component-icon-4" transform="translate(1620 301.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="28" height="18" rx="2"/><path d="M7 25v5 M13 25v5 M19 25v5 M25 25v5 M7 12h6v8H7Z M19 12h6v8h-6Z"/></g>
+<g id="component-icon-5" transform="translate(80 513) scale(0.8)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="18" height="18" rx="3"/><rect x="12" y="12" width="8" height="8" rx="1"/><path d="M11 2v5 M21 2v5 M11 25v5 M21 25v5 M2 11h5 M2 21h5 M25 11h5 M25 21h5"/></g>
+<g id="component-icon-6" transform="translate(110 616.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="26" height="26" rx="3"/><path d="M8 9h16 M8 16h16 M8 23h16 M12 6v6 M21 13v6 M14 20v6"/></g>
+<g id="component-icon-7" transform="translate(605 616.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="26" height="26" rx="3"/><path d="M8 9h16 M8 16h16 M8 23h16 M12 6v6 M21 13v6 M14 20v6"/></g>
+<g id="component-icon-8" transform="translate(1105 616.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="26" height="26" rx="3"/><path d="M8 9h16 M8 16h16 M8 23h16 M12 6v6 M21 13v6 M14 20v6"/></g>
+<g id="component-icon-9" transform="translate(110 771.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="28" height="19" rx="3"/><path d="M7 13h18 m-4-3 4 3-4 3 M25 21H7 m4-3-4 3 4 3"/></g>
+<g id="component-icon-10" transform="translate(605 771.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="9" height="9" rx="2"/><rect x="21" y="20" width="9" height="9" rx="2"/><path d="M11 7h14v13 M2 25h10 M8 21l4 4-4 4"/></g>
+<g id="component-icon-11" transform="translate(1105 771.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="26" height="26" rx="3"/><path d="M8 9h16 M8 16h16 M8 23h16 M12 6v6 M21 13v6 M14 20v6"/></g>
+<g id="component-icon-12" transform="translate(1700 581.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="28" height="18" rx="2"/><path d="M7 25v5 M13 25v5 M19 25v5 M25 25v5 M7 12h6v8H7Z M19 12h6v8h-6Z"/></g>
+<g id="component-icon-13" transform="translate(1700 951.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="26" height="11" rx="2"/><rect x="3" y="18" width="26" height="11" rx="2"/><path d="M8 8h1 M14 8h10 M8 23h1 M14 23h10"/></g>
+</svg>

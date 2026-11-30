@@ -1,0 +1,30 @@
+/bin/
+/build/
+/dist/
+*.efi
+*.EFI
+*.test
+*.out
+__pycache__/
+*.py[cod]
+.DS_Store
+# Standalone schema generated from schema/source/.
+/schema/vm.schema.json
+# Schema documentation is rendered from the YAML sources during each build.
+/docs/schema/
+.vm/
+/.state/
+/examples/**/output/
+/examples/**/packer-manifest.json
+/library/**/output/
+/library/**/packer-manifest.json
+**/.state/
+
+# Generated NICo payloads are hashed as part of each build context.
+/library/bmc/**/inputs/
+
+# Local working notes.
+/HANDOFF.md
+
+# vmctl development image source staged by build-inputs.sh.
+/library/agents/vmctl/**/build/source/

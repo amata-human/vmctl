@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.2"
+name: getting-started
+
+networks:
+  lab: {}
+
+vms:
+  nat:
+    image:
+      tag: library/nat-amd64:latest
+      build:
+        path: ../../library/network/nat/build
+    env:
+      NAT_CIDR: {value: 10.78.0.0/24}
+    nics:
+      - network: lab
+        ip: 10.78.0.1/24
+        mac: "02:00:00:78:00:01"
+    allow_egress: true
+    wait_ready: true
+    ready_timeout: 10m
+
+  dhcp:
+    image:
+      tag: library/dhcp-amd64:latest
+      build:
+        path: ../../library/network/dhcp/build
+    env:
+      DHCP_CIDR: {value: 10.78.0.0/24}
+    nics:
+      - network: lab
+        ip: 10.78.0.3/24
+        mac: "02:00:00:78:00:03"
+    wait_ready: true
+    ready_timeout: 10m
+    depends_on: [nat]
+
+  ubuntu:
+    image: library/ubuntu-26.04-amd64:latest
+    nics:
+      - network: lab
+    probes:
+      readiness:
+        provider: ssh
+        timeout: 30s
+        user: vm
+        command:
+          - sh
+          - -c
+          - "cloud-init status --wait >/dev/null && ip -4 -o address show scope global | grep -Fq ' inet 10.78.0.'"
+    wait_ready: true
+    ready_timeout: 10m
+    depends_on: [dhcp]

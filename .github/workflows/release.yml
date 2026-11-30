@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    name: Validate, build, attest, and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/builder/go.sum
+
+      - name: Install just
+        env:
+          INSTALL_DIR: ${{ runner.temp }}/vm-tools/bin
+        run: ./install_just.sh
+
+      - name: Install static analysis tools
+        run: just install-check-tools
+
+      - name: Validate tag and derive reproducible metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
+            printf 'Release tag is not supported: %s\n' "$GITHUB_REF_NAME" >&2
+            exit 2
+          fi
+          if [[ "$(git cat-file -t "$GITHUB_REF_NAME")" != tag ]]; then
+            printf 'Release tags must be annotated: %s\n' "$GITHUB_REF_NAME" >&2
+            exit 2
+          fi
+          source_epoch=$(git show -s --format=%ct "$GITHUB_SHA")
+          build_time=$(date -u -d "@$source_epoch" +%Y-%m-%dT%H:%M:%SZ)
+          {
+            printf 'VM_RELEASE_VERSION=%s\n' "$version"
+            printf 'VM_RELEASE_REVISION=%s\n' "$GITHUB_SHA"
+            printf 'VM_RELEASE_SOURCE_EPOCH=%s\n' "$source_epoch"
+            printf 'VM_RELEASE_BUILD_TIME=%s\n' "$build_time"
+          } >>"$GITHUB_ENV"
+
+      - name: Run required core validation
+        run: just check-ci
+
+      - name: Run race tests
+        run: just test-race
+
+      - name: Build release archives
+        run: |
+          just release-build \
+            "$VM_RELEASE_VERSION" \
+            "$VM_RELEASE_REVISION" \
+            "$VM_RELEASE_BUILD_TIME" \
+            "$VM_RELEASE_SOURCE_EPOCH"
+
+      - name: Verify release archives
+        run: just release-check "$VM_RELEASE_VERSION" "$VM_RELEASE_REVISION"
+
+      - name: Attest release archives
+        uses: actions/attest@v4
+        with:
+          subject-checksums: dist/SHA256SUMS
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: just release-publish

@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+version: "1.0"
+name: _lab
+x-metadata:
+  name: 42
+  env: {parameters: [null, true, "${literal}"]}
+networks:
+  x-metadata: {}
+volumes:
+  _data: {size: 4GiB}
+devices:
+  _switch:
+    image: registry.example/devices/switch:1
+    ports:
+      swp1: {network: x-metadata, x-metadata: {name: 42}}
+machines:
+  _app:
+    image: registry.example/app:latest
+    build:
+      context: ./missing-build-source
+      args: {RELEASE: "1"}
+      x-metadata: {owner: _team}
+    arch: amd64
+    tpm: {x-metadata: {version: "notes"}}
+    firmware: ./firmware.fd
+    netboot: {protocols: [http], x-metadata: {purpose: boot}}
+    nics:
+      _secondary: {network: x-metadata}
+      _primary:
+        network: x-metadata
+        ip: 2001:0db8::1/64
+        mac: "02-AA-BB-CC-DD-01"
+        x-metadata: {name: 42}
+    volumes:
+      _disk: {source: _data, x-metadata: {owner: _team}}
+    devices:
+      _gpu:
+        device:
+          build: ./missing-device-source
+          parameters: {x-metadata: literal-parameter}
+          x-metadata: {owner: _team}
+        port: pci0
+        x-metadata: {purpose: compute}
+    environment:
+      LITERAL: "${UNCHANGED}"
+      REGION:
+        value_from:
+          env: VMCTL_UNSET_TEST_REGION
+          x-metadata: {name: 42}
+        x-metadata: {owner: _team}
+    enable_host_egress: true
+    ports:
+      - {published: "8080", target: 80, x-metadata: {purpose: web}}
+    wait_ready: true
+    probes:
+      readiness: {provider: ssh, timeout: 0s, x-metadata: {name: 42}}
+      x-metadata: {owner: _team}
+    depends_on:
+      _db: {condition: service_started, x-metadata: {name: 42}}
+    x-metadata: {value_from: {env: "literal metadata"}}
+  _db:
+    image: demo/database:latest
+    nics: {}
+  _default:
+    image: demo/host:latest

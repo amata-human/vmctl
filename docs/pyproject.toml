@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+[project]
+name = "vmctl-core-documentation"
+version = "0.1.0"
+description = "Standalone core documentation for vmctl"
+requires-python = ">=3.11.5"
+dependencies = [
+  "soupsieve>=4,<5",
+  "pyyaml>=6,<7",
+  "jsonschema>=4.23,<5",
+  "markdown-it-py>=3,<5",
+  "sphinx>=8.2,<9",
+  "myst-parser>=4,<5",
+  "pydata-sphinx-theme>=0.16,<0.17",
+  "sphinx-copybutton>=0.5,<0.6",
+  "sphinxcontrib-mermaid>=1,<2",
+]
+
+[tool.uv]
+package = false

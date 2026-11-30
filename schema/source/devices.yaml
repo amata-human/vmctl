@@ -1,0 +1,92 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Edit this source; schema/build.py generates the standalone schema.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  device:
+    title: Device instance definition
+    description: >-
+      One device instance, either named at the root or owned by an inline VM
+      binding. Repeated definitions create separate instances even for the same
+      package. Exactly one of image or build is required. Package capabilities
+      determine whether standalone networking, guest attachment, or sharing is supported.
+    $comment: >-
+      Normalize named and inline forms into one internal device model with the same
+      validation and diagnostics. Removing one consumer must not destroy a shared
+      top-level instance; reject removal of a device while consumers remain. Package
+      schemas must expose supported parameters, endpoint types, and capabilities.
+      Reject unknown ports, incompatible endpoint types, capacity conflicts, and
+      duplicate claims. Structural validity does not establish backend availability.
+      Before creating or changing runtime resources, report unavailable capabilities
+      with the owning device or VM binding, YAML field path, and required capability.
+      Standalone switches require independent Ethernet endpoints,
+      forwarding, and lifecycle management. PCI endpoints belong to their owning
+      VMs; naming a network-only switch does not make it a PCI attachment. A switch
+      appliance can instead be a VM with multiple NICs. External physical
+      NVIDIA/Mellanox switches are outside this schema, and a declaration grants
+      no management authority or ownership of physical equipment. For hardware-backed
+      virtual GPUs, distinguish the VM-owned instance from the physical GPU. The
+      backend must validate profiles, capacity, allocation, and release. A named
+      device does not make an arbitrary guest endpoint shareable.
+    type: object
+    additionalProperties: false
+    properties:
+      image:
+        description: >-
+          Device package OCI reference with a registry host. This is not a VM boot
+          image. Resolve package identity, descriptor, and capabilities before use.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+        examples: [registry.example/devices/gpu:1]
+      build:
+        description: >-
+          Local device package directory relative to the manifest. Retains the
+          Go-package build meaning, distinct from VM-image build.context.
+          Filesystem checks and cache lookup occur outside schema validation.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+        examples: [./devices/nic]
+      parameters:
+        description: >-
+          Package-owned string parameters for this instance, shared by all its
+          consumers. Package schemas must supply parameter help and validation;
+          changing parameters may restart affected consumers.
+        type: object
+        propertyNames:
+          $ref: 'shared.yaml#/$defs/nonblankString'
+        additionalProperties:
+          description: Literal string parameter interpreted and validated by the device package.
+          type: string
+      ports:
+        description: >-
+          Connections from package-declared standalone Ethernet ports to networks.
+          These keys select existing ports; they do not define new ports or VLANs.
+          Validate types and ownership and reject duplicate wiring through VM bindings.
+        type: object
+        propertyNames:
+          $ref: 'shared.yaml#/$defs/packagePortName'
+        additionalProperties:
+          description: Connection for one package-defined Ethernet port.
+          $ref: '#/$defs/devicePortConnection'
+      x-metadata:
+        description: Metadata for the device instance, separate from VM attachment metadata.
+        $ref: 'shared.yaml#/$defs/metadata'
+    oneOf:
+      - required: [image]
+      - required: [build]
+
+  devicePortConnection:
+    description: Standalone Ethernet endpoint wiring; support requires a device runtime capability extension.
+    type: object
+    additionalProperties: false
+    required: [network]
+    properties:
+      network:
+        description: >-
+          Reference to a top-level network. Use distinct segments for switch ports
+          when traffic must traverse the switch instead of bypassing it on a shared network.
+          The switch must configure forwarding, and guests still need addressing.
+          A network alone is sufficient for simple shared connectivity without
+          switch behavior to model.
+        $ref: 'shared.yaml#/$defs/localName'
+      x-metadata:
+        description: User-defined information about this port connection.
+        $ref: 'shared.yaml#/$defs/metadata'

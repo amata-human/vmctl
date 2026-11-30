@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: network-services-images
+
+images:
+  network-services/dhcp-server:
+    build: dhcp-server
+  network-services/dpu:
+    build: dpu
+  network-services/endpoint:
+    build: endpoint
+  network-services/pxe-server:
+    build: pxe-server

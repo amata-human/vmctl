@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.2"
+name: library-bmc-power-operation-query
+
+vms:
+  target:
+    image: library/ubuntu-26.04-amd64:latest
+    wait_ready: true
+  bmc:
+    image:
+      tag: library-test/bmc-power-operation-query
+      build:
+        path: ../redfish-power/fixture
+    env:
+      BMC_MOCK_IMAGE: {value: localhost/vm-library/bmc-mock:acceptance}
+      BMC_HARDWARE_PROFILE: {value: generic_ami}
+      BMC_MACHINE_ROLE: {value: host}
+      BMC_INSTANCE_INDEX: {value: "1"}
+      BMC_DPU_COUNT: {value: "0"}
+      BMC_DPU_BMC_FIRMWARE: {value: BF-test-bmc}
+      BMC_DPU_UEFI_FIRMWARE: {value: BF-test-uefi}
+      BMC_DPU_CEC_FIRMWARE: {value: BF-test-cec}
+      BMC_DPU_NIC_FIRMWARE: {value: BF-test-nic}
+    power_target: target
+    wait_ready: true
+    depends_on: [target]

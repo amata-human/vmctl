@@ -1,0 +1,407 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Stack format 1.0, authored as JSON Schema in YAML.
+$schema: https://json-schema.org/draft/2020-12/schema
+title: vmctl stack
+description: >-
+  VM topology format with named resources and attachments, inline device
+  definitions, switch ports, property help, and arbitrary metadata. This schema
+  validates structure only.
+$comment: |-
+  Use vm stack validate for structural and local semantic checks, and vm stack
+  config for normalized YAML. These commands work without a daemon or host
+  environment imports. Format 1.0 runtime commands are not yet implemented and
+  fail before changing resources. Compose conventions are used where their
+  meaning fits, but Docker Compose cannot run these documents.
+
+  Initial runtime support is for newly created 1.0 stacks and subsequent updates
+  to those stacks. Existing 0.x stacks continue using their recorded format.
+  In-place upgrades and adoption of legacy stack resources are not supported in
+  the first implementation; editing version alone does not migrate a stack.
+
+  Initial device support reuses existing VM/device backends and includes named
+  and inline ownership. Standalone virtual switches and hardware-backed vGPUs
+  are deferred until their backends are available. Their declarations remain
+  structurally valid; an unavailable capability must produce an explicit error
+  identifying the declaration and required capability before runtime resources
+  are created or changed. Never ignore unsupported device settings.
+
+  Device bindings use explicit names, environment entries are literal strings or
+  explicit value_from.env imports, and dependency conditions support service_started.
+  Unnamed inline devices and external disks/devices have no schema fields.
+  Compute, firmware, and probe fields use documented canonical forms and strict types.
+
+  Before schema validation, the vm.yaml loader must reject all YAML anchors,
+  aliases, and merge keys, including unused anchors. A quoted "<<" metadata key
+  is literal data, not a merge key. Reject duplicate/non-string keys, non-finite
+  numbers, and custom object tags when converting to the JSON data model.
+  JSON Schema cannot enforce YAML syntax restrictions after conversion. These
+  loader rules apply to stack documents, not the YAML used to author this schema.
+  Defaults are annotations, never mutation instructions. Reference existence, graph cycles,
+  device capabilities/capacity, identity matching, filesystem checks, and allocation
+  require semantic validation after this schema. A read-only plan must show effective
+  values and change effects before applying them. Structural validation does not
+  contact a daemon or create resources, and does not establish that a package exists
+  or that a configuration can be applied to existing state.
+
+  Example images, packages,
+  parameters, and resource names are illustrative. Underscore prefixes identify
+  user-provided names in examples; the prefix is not required.
+type: object
+additionalProperties: false
+required: [version]
+properties:
+  version:
+    title: Stack format
+    description: >-
+      Required stack format selector. Use the quoted string "1.0".
+      This selects the stack format, independently of
+      the YAML language version and vmctl software release version.
+    const: "1.0"
+    examples: ["1.0"]
+  name:
+    title: Stack name
+    description: >-
+      User-provided stack identity that scopes owned resources. Omission retains
+      the directory-derived naming convention; the derived name must satisfy the
+      same naming rules, otherwise supply an explicit name. Renaming a live stack
+      requires an explicit identity mapping to preserve state.
+      A different name describes an independent lab. Matching display names alone
+      never authorize adoption of existing resources.
+    $ref: 'shared.yaml#/$defs/localName'
+    examples: [_demo]
+  networks:
+    title: Networks
+    description: >-
+      Map of local network names to owned networks or explicit external aliases.
+      NICs and device ports reference these keys. Entry order has no meaning.
+      Omitted machine nics use the host's default network independently of this map.
+    type: object
+    propertyNames:
+      $ref: 'shared.yaml#/$defs/localName'
+    additionalProperties:
+      description: Network declaration selected by a user-provided local name.
+      $ref: 'networks.yaml#/$defs/network'
+  volumes:
+    title: Persistent disks
+    description: >-
+      Map of local names to stack-owned raw block disks. Defining a disk does not
+      format or mount it. A VM attaches it by source; it survives ordinary stack down.
+    type: object
+    propertyNames:
+      $ref: 'shared.yaml#/$defs/localName'
+    additionalProperties:
+      description: Persistent raw disk declaration selected by a local name.
+      $ref: 'volumes.yaml#/$defs/volume'
+  devices:
+    title: Named devices
+    description: >-
+      Map of stack-owned device instances, not templates. VM bindings reference
+      these names; network-only devices connect through their declared ports.
+      Multiple consumers are allowed only when package capabilities permit them.
+    type: object
+    propertyNames:
+      $ref: 'shared.yaml#/$defs/localName'
+    additionalProperties:
+      description: One named device instance with independent stack ownership.
+      $ref: 'devices.yaml#/$defs/device'
+  machines:
+    title: Machines
+    description: >-
+      Map of VM names to machine declarations. Map order does not schedule startup
+      or place hardware; dependencies and persisted attachment identities do.
+      Names are local to this stack. Unrelated machines can start independently.
+    type: object
+    propertyNames:
+      $ref: 'shared.yaml#/$defs/localName'
+    additionalProperties:
+      description: VM declaration selected by a stack-local user-provided name.
+      $ref: 'machines.yaml#/$defs/vm'
+  x-metadata:
+    description: User-defined information about the stack, with no runtime effect.
+    $ref: 'shared.yaml#/$defs/metadata'
+anyOf:
+  - required: [networks]
+    properties:
+      networks:
+        description: At least one declared network makes this a nonempty topology.
+        minProperties: 1
+  - required: [volumes]
+    properties:
+      volumes:
+        description: At least one declared disk makes this a nonempty topology.
+        minProperties: 1
+  - required: [devices]
+    properties:
+      devices:
+        description: At least one device permits a topology without VMs.
+        minProperties: 1
+  - required: [machines]
+    properties:
+      machines:
+        description: At least one VM makes this a nonempty topology.
+        minProperties: 1
+examples:
+  - version: "1.0"                    # Stack format.
+    name: _demo                       # Name of this independent lab.
+    x-metadata:                       # Optional information about this lab.
+      _owner: _lab_team               # Arbitrary user provided key and value.
+
+    networks:
+      _lan: {}                        # Define one shared network.
+
+    volumes:
+      _data:
+        size: 4GiB                    # Define one persistent disk.
+
+    machines:
+      _database:
+        image: demo/database:latest
+        nics:
+          _lan_port:                  # Name this VM's network attachment.
+            network: _lan             # Reference networks._lan.
+        volumes:
+          _data_disk:                 # Name this VM's disk attachment.
+            source: _data             # Reference volumes._data.
+
+      _app:
+        image: demo/app:latest
+        environment:
+          MODE: testing
+          REGION:
+            value_from:
+              env: LAB_REGION
+        x-metadata:
+          _purpose: "Application under test"
+        nics:
+          _lan_port:                  # Attachment names are local to each VM.
+            network: _lan
+            x-metadata:
+              _purpose: "Application traffic"
+        depends_on:
+          _database:                  # Reference another VM.
+            condition: service_started # Compose spelling: wait for VM start.
+
+  - version: "1.0"
+    name: _device_lab
+
+    networks:
+      _left: {}                       # Host A's link to switch port swp1.
+      _right: {}                      # Host B's link to switch port swp2.
+
+    devices:
+      _switch:                        # Independent, stack-owned device.
+        image: registry.example/devices/switch:1
+        ports:                        # Connections to package-defined ports.
+          swp1:
+            network: _left
+          swp2:
+            network: _right
+        x-metadata:
+          _purpose: "Switch behavior under test"
+      _named_gpu:                     # One named instance, not a template.
+        image: registry.example/devices/gpu:1
+
+    machines:
+      _host_a:
+        image: demo/host:latest
+        nics:
+          _link:
+            network: _left
+        devices:
+          _gpu:                       # Explicit-name form of inline ownership.
+            device:
+              image: registry.example/devices/gpu:1
+            port: pci0                # Package-defined guest attachment port.
+
+      _host_b:
+        image: demo/host:latest
+        nics:
+          _link:
+            network: _right
+        devices:
+          _gpu:
+            source: _named_gpu        # Attach to the top-level instance.
+            port: pci0
+
+  - version: "1.0"
+    name: _demo
+    machines:
+      _default:
+        image: demo/host:latest       # Omission retains the host default-network NIC.
+      _isolated:
+        image: demo/host:latest
+        nics: {}                      # Explicitly request no ordinary NICs.
+
+  - version: "1.0"
+    networks:
+      _lan: {}
+
+  - version: "1.0"
+    name: _demo
+    networks:
+      _lan:
+        name: _private
+        external: false
+        bind:
+          interface: eth1
+          x-metadata: {_purpose: host-link}
+        options:
+          forward-lldp: true
+          x-metadata: {_purpose: discovery}
+        x-metadata: {_owner: _lab_team}
+    volumes:
+      _data:
+        size: 4GiB
+        x-metadata: {_purpose: database}
+    devices:
+      _gpu:
+        image: registry.example/devices/gpu:1
+        parameters: {_setting: value}
+        x-metadata: {_owner: _lab_team}
+      _switch:
+        image: registry.example/devices/switch:1
+        ports:
+          swp1:
+            network: _lan
+            x-metadata: {_purpose: uplink}
+    machines:
+      _app:
+        image: demo/app:latest
+        build:
+          context: ./app-image
+          args: {RELEASE: "1"}
+          x-metadata: {_owner: _lab_team}
+        arch: x86_64
+        accelerator: kvm
+        machine_type: q35
+        cpu_model: host
+        nic_model: virtio-net-pci
+        smbios:
+          manufacturer: Example
+          product: Demo server
+          serial: LAB001
+          x-metadata: {_asset: _server}
+        firmware: ./firmware.fd
+        netboot:
+          protocols: [http]
+          x-metadata: {_purpose: http-boot}
+        tpm:
+          x-metadata: {_purpose: guest-attestation}
+        cpus: 2
+        memory_mib: 2048
+        hugetlb_backed: false
+        max_nic_slots: 8
+        nics:
+          _primary:
+            network: _lan
+            ip: 192.0.2.10/24
+            mac: '02:00:00:00:00:10'
+            x-metadata: {_purpose: management}
+        volumes:
+          _disk:
+            source: _data
+            read_only: false
+            x-metadata: {_purpose: database}
+        devices:
+          _gpu:
+            source: _gpu
+            port: pci0
+            pci_address: '0000:03:00.0'
+            network: _lan
+            lifecycle: [observe, ensure_on]
+            x-metadata: {_purpose: compute}
+        enable_host_egress: true
+        ports:
+          - target: 8080
+            published: "8080"
+            host_ip: 127.0.0.1
+            protocol: tcp
+            x-metadata: {_purpose: web}
+        environment:
+          MODE: demo
+          EMPTY: ''
+          LITERAL: '${NOT_INTERPOLATED}'
+          REGION:
+            value_from:
+              env: LAB_REGION
+              x-metadata: {_owner: _lab_team}
+            x-metadata: {_purpose: deployment-region}
+        wait_ready: true
+        ready_timeout: 30m
+        probes:
+          version: 1
+          readiness:
+            provider: ssh
+            user: ubuntu
+            command: [/bin/true]
+            reboots: 1
+            timeout: 3s
+            interval: 1s
+            attempts: 3
+            x-metadata: {_purpose: startup}
+          health:
+            provider: http
+            transport: vsock
+            port: 8080
+            path: /healthz
+            method: GET
+            success_statuses: [200, 204]
+            x-metadata: {_purpose: health}
+          x-metadata: {_owner: _lab_team}
+        depends_on:
+          _db:
+            condition: service_started
+            x-metadata: {_purpose: startup-order}
+        power_control_target: _db
+        x-metadata: {_owner: _lab_team}
+      _db:
+        image: demo/database:latest
+    x-metadata: {_owner: _lab_team, _tags: [demo, frontend]}
+
+  - version: "1.0"
+    machines:
+      _node:
+        image: demo/host:latest
+        arch: aarch64
+        accelerator: tcg
+        machine_type: virt
+        cpu_model: max
+        cpus: 4
+        memory_mib: 4096
+        firmware:
+          image: registry.example/firmware:1
+          x-metadata: {_purpose: boot}
+        netboot:
+          protocols: [pxe, http]
+        tpm: {}
+        devices:
+          _nic:
+            device:
+              build: ./devices/nic
+            port: pci0
+        probes:
+          readiness:
+            provider: cloud-init
+            transport: serial
+            success_marker: READY
+            failure_marker: FAILED
+          health:
+            provider: ssh
+            user: vm
+            command: [/bin/true]
+
+  - version: "1.0"
+    machines:
+      _node:
+        image: demo/host:latest
+        probes:
+          readiness:
+            provider: guest-agent
+            command: [/bin/true]
+
+  - version: "1.0"
+    networks:
+      _lan:
+        external: true
+        name: shared-lan

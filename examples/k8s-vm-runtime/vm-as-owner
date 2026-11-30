@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+set -euo pipefail
+
+groups=1000
+for device in /dev/kvm /dev/vhost-vsock /dev/net/tun; do
+  [[ -e "$device" ]] || continue
+  group=$(stat -c '%g' "$device")
+  case ",$groups," in
+    *",$group,"*) ;;
+    *) groups+=",$group" ;;
+  esac
+done
+
+exec setpriv \
+  --reuid=1000 --regid=1000 --groups "$groups" \
+  env HOME=/home/vm \
+    XDG_CONFIG_HOME=/home/vm/.config \
+    XDG_RUNTIME_DIR=/run/vm-runtime \
+    "$@"

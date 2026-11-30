@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: port-publish
+
+images:
+  port-publish/web:
+    build: web
+
+vms:
+  publish-nginx:
+    image: port-publish/web
+    allow_egress: true
+    publish:
+      - host_port: 8888
+        guest_port: 80
+        protocol: tcp
+    wait_ready: true

@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: integration-dynamic-network-attachments
+
+images:
+  integration/dynamic-network-attachments/node:
+    build: images/node
+
+networks:
+  admin: {}
+  data: {}
+
+vms:
+  node:
+    image: integration/dynamic-network-attachments/node
+    nics:
+      - network: admin
+        mac: "02:00:00:90:00:01"
+    wait_ready: true
+  peer:
+    image: integration/dynamic-network-attachments/node
+    nics:
+      - network: data
+        mac: "02:00:00:90:00:03"
+    wait_ready: true

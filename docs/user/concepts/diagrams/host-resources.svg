@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+  <!-- SPDX-License-Identifier: MIT -->
+  <title id="title">A physical host runs its own VMs and a nested host VM</title>
+  <desc id="desc">Host A is a physical Linux machine that runs its own Vmctl daemon, a VM, and an exported network. The exported network exposes a host-visible veth that can be mounted with a tool such as Multus. Host B is a nested VM inside Host A and runs its own daemon and two VMs. One Host B VM can access the internet through NAT egress.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L8 5 L1 9" fill="none" stroke="#245fb2" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Inter, 'Segoe UI', Arial, sans-serif; fill: #183047; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .label { font-size: 22px; font-weight: 600; }
+    .detail { font-size: 20px; }
+    .muted { fill: #536982; }
+    .white { fill: #fff; }
+    .control { fill: none; stroke: #245fb2; stroke-width: 2; marker-end: url(#arrow); }
+  </style>
+  <rect width="900" height="740" rx="16" fill="#f3f6fa"/>
+  <text x="32" y="42" class="heading">Each host manages its own resources</text>
+  <text x="32" y="74" class="detail muted">A host is the Linux environment that supports your VMs.</text>
+
+  <rect x="28" y="100" width="844" height="402" rx="12" fill="#fff" stroke="#b9c8da" stroke-width="2"/>
+  <text x="48" y="135" class="heading">Host A</text>
+  <text x="48" y="166" class="detail muted">Physical machine</text>
+  <rect x="48" y="190" width="368" height="64" rx="8" fill="#edf4ff" stroke="#245fb2" stroke-width="1.5"/>
+  <text x="232" y="217" text-anchor="middle" class="label">Vmctl daemon + runtime</text>
+  <text x="232" y="242" text-anchor="middle" class="detail">Run with the user's permissions</text>
+  <path d="M232 254 V276 H132 V295" class="control"/>
+  <path d="M232 276 H332 V295" class="control"/>
+  <rect x="48" y="300" width="168" height="60" rx="8" fill="#e8f6f6" stroke="#07868b" stroke-width="1.5"/>
+  <text x="132" y="338" text-anchor="middle" class="label">VM 1</text>
+  <rect x="248" y="300" width="168" height="60" rx="8" fill="#e8f6f6" stroke="#07868b" stroke-width="1.5"/>
+  <text x="332" y="326" text-anchor="middle" class="label">Exported</text>
+  <text x="332" y="351" text-anchor="middle" class="label">network</text>
+  <path d="M332 360 V530" class="control"/>
+  <text x="312" y="414" text-anchor="end" class="detail">Host-visible veth</text>
+  <text x="312" y="441" text-anchor="end" class="detail">Mount with e.g. Multus</text>
+
+  <rect x="464" y="115" width="388" height="370" rx="12" fill="#f9fbfd" stroke="#b9c8da" stroke-width="2"/>
+  <text x="484" y="156" class="heading">Host B</text>
+  <text x="484" y="180" class="detail muted">Nested VM</text>
+  <rect x="484" y="195" width="348" height="64" rx="8" fill="#edf4ff" stroke="#245fb2" stroke-width="1.5"/>
+  <text x="658" y="222" text-anchor="middle" class="label">Vmctl daemon + runtime</text>
+  <text x="658" y="247" text-anchor="middle" class="detail">Run with the user's permissions</text>
+  <path d="M658 259 V272 H568 V282" class="control"/>
+  <path d="M658 272 H768 V282" class="control"/>
+  <rect x="484" y="287" width="168" height="60" rx="8" fill="#e8f6f6" stroke="#07868b" stroke-width="1.5"/>
+  <text x="568" y="325" text-anchor="middle" class="label">VM 3</text>
+  <rect x="684" y="287" width="168" height="60" rx="8" fill="#e8f6f6" stroke="#07868b" stroke-width="1.5"/>
+  <text x="768" y="325" text-anchor="middle" class="label">VM 4</text>
+  <path d="M768 347 V560" class="control"/>
+  <text x="748" y="375" text-anchor="end" class="detail">VM egress</text>
+  <text x="748" y="402" text-anchor="end" class="detail">Internet via NAT</text>
+</svg>

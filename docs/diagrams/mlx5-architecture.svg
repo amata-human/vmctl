@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1010" viewBox="0 0 2000 1010" role="img" aria-label="mlx5 architecture · target">
+<desc>Target architecture. Device models run in QEMU outside guest operating systems. Host and DPU clients exchange all packets through the server. The host mlx5 driver binds the host client; the DPU mlx5 driver binds the DPU client and creates representors consumed by OVS. The DPU mlx5-backend service accesses the server over PCI/UIO and connects to OVS. Firmware state is device-owned. This diagram expresses intent, not current implementation.</desc>
+<!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+<!-- SPDX-License-Identifier: MIT -->
+<defs>
+<marker id="data" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1 L8 5 L2 9" fill="none" stroke="#2876b7" stroke-width="1.7"/></marker>
+<marker id="ctrl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1 L8 5 L2 9" fill="none" stroke="#39824f" stroke-width="1.7"/></marker>
+<marker id="neutral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1 L8 5 L2 9" fill="none" stroke="#78909a" stroke-width="1.7"/></marker>
+</defs><style>text{font-family:Inter,Segoe UI,Arial,sans-serif;fill:#203d49}</style>
+<rect width="2000" height="1010" fill="white"/><rect x="60" y="48" width="5" height="40" rx="2" fill="#76b900"/>
+<text x="83" y="80" text-anchor="start" font-size="32" font-weight="650" style="fill:#203d49">mlx5 architecture · target</text>
+<rect x="60" y="165" width="450" height="360" rx="18" fill="#f5f8f9" stroke="#bdccd2" stroke-width="1.7"/>
+<text x="118" y="200" text-anchor="start" font-size="22" font-weight="650" style="fill:#203d49">Host OS</text>
+<rect x="610" y="165" width="1330" height="360" rx="18" fill="#f5f8f9" stroke="#bdccd2" stroke-width="1.7"/>
+<text x="668" y="200" text-anchor="start" font-size="22" font-weight="650" style="fill:#203d49">DPU OS</text>
+<rect x="105" y="235" width="360" height="90" rx="12" fill="#fff" stroke="#9bb7bf" stroke-width="1.8"/>
+<text x="285.0" y="289" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">Workload</text>
+<rect x="105" y="395" width="360" height="90" rx="12" fill="#fff" stroke="#9bb7bf" stroke-width="1.8"/>
+<text x="285.0" y="449" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">mlx5 driver</text>
+<path d="M285 325 V395" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<rect x="650" y="245" width="350" height="105" rx="12" fill="#fff" stroke="#9bb7bf" stroke-width="1.8"/>
+<text x="825.0" y="306.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">mlx5 driver</text>
+<rect x="650" y="415" width="350" height="75" rx="12" fill="#fff" stroke="#9bb7bf" stroke-width="1.8"/>
+<text x="825.0" y="461.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">Representors</text>
+<rect x="1080" y="245" width="310" height="105" rx="12" fill="#eef6f3" stroke="#80a99a" stroke-width="1.8"/>
+<text x="1235.0" y="306.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">OVS</text>
+<rect x="1490" y="245" width="390" height="105" rx="12" fill="#fff" stroke="#9bb7bf" stroke-width="1.8"/>
+<text x="1685.0" y="306.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">Fabric</text>
+<rect x="1430" y="405" width="450" height="85" rx="12" fill="#fff" stroke="#9bb7bf" stroke-width="1.8"/>
+<text x="1655.0" y="456.5" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">mlx5-backend</text>
+<path d="M825 350 V415" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<path d="M1000 452 H1235 V350" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<path d="M1390 298 H1490" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<path d="M1430 447 H1330 V350" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+
+<rect x="85" y="575" width="400" height="140" rx="12" fill="#edf5f7" stroke="#709baa" stroke-width="1.8"/>
+<text x="285.0" y="654" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">Host client</text>
+<rect x="650" y="575" width="350" height="140" rx="12" fill="#edf5f7" stroke="#709baa" stroke-width="1.8"/>
+<text x="825.0" y="654" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">DPU client</text>
+<rect x="1430" y="575" width="450" height="140" rx="12" fill="#edf5f7" stroke="#709baa" stroke-width="1.8"/>
+<text x="1655.0" y="654" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">Server</text>
+<path d="M285 485 V575" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<text x="305" y="559.722" text-anchor="start" font-size="19" font-weight="500" style="fill:#59717c">PCI</text>
+<path d="M650 298 H575 V555.556 H825 V575" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<text x="595" y="550.833" text-anchor="start" font-size="19" font-weight="500" style="fill:#59717c">PCI</text>
+<path d="M1655 490 V575" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<text x="1675" y="559.722" text-anchor="start" font-size="19" font-weight="500" style="fill:#59717c">PCI / UIO</text>
+<path d="M1000 645 H1430" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<text x="1178" y="624" text-anchor="middle" font-size="20" font-weight="500" style="fill:#2876b7">Packets</text>
+<path d="M285 715 V795 H1550 V715" fill="none" stroke="#2876b7" stroke-width="2.2" marker-end="url(#data)" marker-start="url(#data)"/>
+<text x="845" y="781" text-anchor="middle" font-size="20" font-weight="500" style="fill:#2876b7">Packets</text>
+<rect x="1430" y="850" width="450" height="90" rx="12" fill="#eff7f1" stroke="#83a78d" stroke-width="1.8"/>
+<text x="1655.0" y="904" text-anchor="middle" font-size="25" font-weight="650" style="fill:#203d49">Firmware state</text>
+<path d="M1790 715 V850" fill="none" stroke="#39824f" stroke-width="2.2" marker-end="url(#ctrl)" marker-start="url(#ctrl)" stroke-dasharray="7 6"/>
+<g id="component-icon-0" transform="translate(80 178) scale(0.8)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="28" height="20" rx="3"/><path d="M7 12h18 M7 20h2 M15 20h2 M6 26v3 M26 26v3"/></g>
+<g id="component-icon-1" transform="translate(630 178) scale(0.8)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="28" height="20" rx="3"/><path d="M7 12h18 M7 20h2 M15 20h2 M6 26v3 M26 26v3"/></g>
+<g id="component-icon-2" transform="translate(125 264) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="28" height="26" rx="3"/><path d="M2 10h28 M8 6h1 M13 6h1 M8 16h16 M8 22h11"/></g>
+<g id="component-icon-3" transform="translate(125 424) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v7 M22 3v7 M7 10h18v7a9 9 0 0 1-18 0Z M16 26v5"/></g>
+<g id="component-icon-4" transform="translate(670 281.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v7 M22 3v7 M7 10h18v7a9 9 0 0 1-18 0Z M16 26v5"/></g>
+<g id="component-icon-5" transform="translate(670 436.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h26v20H3Z M8 7V3 M16 7V3 M24 7V3 M8 14h3v7H8Z M21 14h3v7h-3Z"/></g>
+<g id="component-icon-6" transform="translate(1100 281.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="28" height="19" rx="3"/><path d="M7 13h18 m-4-3 4 3-4 3 M25 21H7 m4-3-4 3 4 3"/></g>
+<g id="component-icon-7" transform="translate(1510 281.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="11" y="2" width="10" height="8" rx="1"/><rect x="2" y="23" width="10" height="7" rx="1"/><rect x="20" y="23" width="10" height="7" rx="1"/><path d="M16 10v7 M7 23v-6h18v6"/></g>
+<g id="component-icon-8" transform="translate(1450 431.5) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="26" height="11" rx="2"/><rect x="3" y="18" width="26" height="11" rx="2"/><path d="M8 8h1 M14 8h10 M8 23h1 M14 23h10"/></g>
+<g id="component-icon-9" transform="translate(105 629) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="18" height="18" rx="3"/><rect x="12" y="12" width="8" height="8" rx="1"/><path d="M11 2v5 M21 2v5 M11 25v5 M21 25v5 M2 11h5 M2 21h5 M25 11h5 M25 21h5"/></g>
+<g id="component-icon-10" transform="translate(670 629) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="18" height="18" rx="3"/><rect x="12" y="12" width="8" height="8" rx="1"/><path d="M11 2v5 M21 2v5 M11 25v5 M21 25v5 M2 11h5 M2 21h5 M25 11h5 M25 21h5"/></g>
+<g id="component-icon-11" transform="translate(1450 629) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="26" height="11" rx="2"/><rect x="3" y="18" width="26" height="11" rx="2"/><path d="M8 8h1 M14 8h10 M8 23h1 M14 23h10"/></g>
+<g id="component-icon-12" transform="translate(1450 879) scale(1)" fill="none" stroke="#487481" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="16" cy="7" rx="12" ry="5"/><path d="M4 7v18c0 7 24 7 24 0V7 M4 16c0 7 24 7 24 0"/></g>
+</svg>

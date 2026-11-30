@@ -1,0 +1,134 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Edit this source; schema/build.py generates the standalone schema.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  nic:
+    description: >-
+      Named ordinary NIC attachment. Its name identifies hardware independently
+      of network membership; stored placement must survive entry reordering.
+      The attachment name is local to its VM and is distinct from its network name.
+    type: object
+    additionalProperties: false
+    required: [network]
+    properties:
+      network:
+        description: >-
+          Required reference to a top-level network for an explicitly declared NIC.
+          The automatic host default-network connection applies only when the entire
+          machine nics map is omitted; explicit entries do not imply undeclared networks.
+        $ref: 'shared.yaml#/$defs/localName'
+        examples: [_lan]
+      ip:
+        description: >-
+          Optional IP prefix metadata. Validate CIDR syntax semantically; this field
+          alone does not configure a guest address, DNS, or routing.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+        examples: [192.0.2.10/24]
+      mac:
+        description: >-
+          Optional unicast MAC address. The resolver validates and canonicalizes
+          it and checks uniqueness. Omission derives a stable address from identity.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+        examples: ['02:00:00:00:00:10']
+      x-metadata:
+        description: User-defined information about this NIC attachment.
+        $ref: 'shared.yaml#/$defs/metadata'
+
+  volumeAttachment:
+    description: Named attachment of a raw disk; saved placement follows its identity, not map order.
+    type: object
+    additionalProperties: false
+    required: [source]
+    properties:
+      source:
+        description: >-
+          Name in top-level volumes. Check existence and exclusive ownership
+          before attachment, including when read_only is true.
+        $ref: 'shared.yaml#/$defs/localName'
+        examples: [_data]
+      read_only:
+        description: Expose the raw disk read-only; this does not grant shared attachment or mount it in the guest.
+        type: boolean
+        default: false
+      x-metadata:
+        description: Notes about this attachment, independent of the disk's own metadata.
+        $ref: 'shared.yaml#/$defs/metadata'
+
+  deviceAttachment:
+    title: Named VM device attachment
+    description: >-
+      A VM binding to a named device or an inline instance, using exactly one of
+      source or device. Bindings require explicit local names; unnamed bindings
+      are not accepted. Persist identity, state, and placement across compatible
+      VM recreation; never infer identity from position or configuration hashes.
+    $comment: >-
+      Scope inline identity to the stack, VM, and attachment identifier. Runtime
+      display names may derive from the owning VM while YAML binding names stay
+      explicit. One inline device may use a display name such as _worker/device.
+      A stable role defined by the schema may produce _worker/gpu; never infer
+      roles from package names or settings. Multiple potentially matching devices
+      need explicit identifiers such as _training_gpu and _display_gpu, with
+      runtime names derived from the owner and those identifiers. These are naming
+      examples, not UUID formulas. Persist UUIDs and PCI placement independently
+      of display names, settings, and metadata. A UUID alone cannot match a
+      declaration to saved state: the matching rule must be unambiguous. Require
+      an explicit identity mapping for VM or attachment renames, moving an inline
+      definition to top-level devices, or an added device making a previously
+      unambiguous match ambiguous. Preserve the existing UUID, state, and placement;
+      never guess or silently recreate. Attachment settings and lifecycle grants
+      belong on the binding, while package parameters belong on its device
+      definition. Network membership and lifecycle readiness are separate concerns.
+    type: object
+    additionalProperties: false
+    required: [port]
+    properties:
+      source:
+        description: >-
+          Reference to a named top-level device instance. This selects an instance,
+          not a template; it does not grant sharing or per-consumer parameter overrides.
+        $ref: 'shared.yaml#/$defs/localName'
+      device:
+        description: >-
+          Inline definition owned by this VM attachment. It uses the same definition
+          schema as a top-level instance and cannot be referenced by another VM.
+          Reject package capabilities incompatible with inline ownership.
+          Removing the logical VM or binding cleans up this owned instance.
+          Stop/start and compatible VM recreation preserve its identity and state;
+          any required replacement must be explicit in the plan.
+        $ref: 'devices.yaml#/$defs/device'
+      port:
+        description: Required package-defined PCI or chip attachment endpoint; validate its type and exclusive ownership.
+        $ref: 'shared.yaml#/$defs/packagePortName'
+      pci_address:
+        description: >-
+          Optional guest endpoint address: domain zero, buses 01–0d, slot 00,
+          functions 0–7. Empty means automatic. Validate per-VM uniqueness,
+          function-zero presence, architecture, and hardware capacity separately.
+        type: string
+        pattern: '^(|0000:0[1-9a-d]:00\.[0-7])(?![\s\S])'
+        examples: ['0000:03:00.0']
+      network:
+        description: >-
+          Optional top-level network reference for the selected native port's
+          uplink. Empty or omitted means no uplink. It must not duplicate root
+          device port wiring, and the package must support this endpoint's network access.
+        oneOf:
+          - const: ''
+          - $ref: 'shared.yaml#/$defs/localName'
+      lifecycle:
+        description: >-
+          Independent lifecycle grants to this binding; omission grants neither.
+          These grants do not replace package capabilities or change startup ordering.
+        type: array
+        uniqueItems: true
+        items:
+          description: observe permits lifecycle observation; ensure_on permits starting the bound VM.
+          enum: [observe, ensure_on]
+        default: []
+      x-metadata:
+        description: Metadata about the attachment, distinct from device.x-metadata on an inline instance.
+        $ref: 'shared.yaml#/$defs/metadata'
+    oneOf:
+      - required: [source]
+      - required: [device]

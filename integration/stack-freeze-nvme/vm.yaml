@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+version: '0.6'
+name: checkpoint-nvme
+devices:
+  runtime:
+    image: localhost/checkpoint-nvme:test
+vms:
+  checkpoint-nvme-node:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpu_model: host
+    cpus: 2
+    memory_mib: 2048
+    allow_egress: false
+    nics: []
+    wait_ready: true
+    ready_timeout: 3m
+    devices:
+      runtime: {source: runtime, port: host}
+    volumes:
+      default:
+        controller: nvme

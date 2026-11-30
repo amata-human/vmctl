@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="580" viewBox="0 0 900 580" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+  <!-- SPDX-License-Identifier: MIT -->
+  <title id="title">Vmctl stack resources and startup relationships on one host</title>
+  <desc id="desc">A stack YAML definition is read by Vmctl, which prepares resources on one host. This example stack has VM 1 and VM 2 connected to the same private Ethernet network. A dashed arrow from VM 1 to VM 2 shows startup order: Vmctl waits for VM 1 to pass its configured readiness check before starting VM 2. Solid lines between the VMs and network show Ethernet attachments.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L8 5 L1 9" fill="none" stroke="#245fb2" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Inter, 'Segoe UI', Arial, sans-serif; fill: #183047; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .label { font-size: 22px; font-weight: 600; }
+    .detail { font-size: 20px; }
+    .muted { fill: #536982; }
+    .white { fill: #fff; }
+    .control { fill: none; stroke: #245fb2; stroke-width: 2; marker-end: url(#arrow); }
+    .attachment { fill: none; stroke: #07868b; stroke-width: 2; }
+  </style>
+  <rect width="900" height="580" rx="16" fill="#f3f6fa"/>
+  <text x="32" y="42" class="heading">Define resources and startup relationships</text>
+
+  <rect x="40" y="66" width="310" height="84" rx="10" fill="#fff" stroke="#245fb2" stroke-width="2"/>
+  <text x="195" y="101" text-anchor="middle" class="label">Stack YAML</text>
+  <text x="195" y="130" text-anchor="middle" class="detail">VMs and resource relationships</text>
+  <path d="M350 108 H480" class="control"/>
+  <rect x="484" y="66" width="376" height="84" rx="10" fill="#edf4ff" stroke="#245fb2" stroke-width="2"/>
+  <text x="672" y="101" text-anchor="middle" class="label">Vmctl</text>
+  <text x="672" y="130" text-anchor="middle" class="detail">Prepare resources and start VMs</text>
+  <path d="M672 150 V198" class="control"/>
+
+  <rect x="24" y="202" width="852" height="354" rx="12" fill="#fff" stroke="#b9c8da" stroke-width="2"/>
+  <text x="44" y="235" class="heading">One host</text>
+  <rect x="44" y="252" width="812" height="284" rx="10" fill="#f7fafb" stroke="#07868b" stroke-width="1.5"/>
+  <text x="64" y="283" class="label">Example stack</text>
+
+  <rect x="80" y="308" width="250" height="76" rx="8" fill="#e8f6f6" stroke="#07868b" stroke-width="1.5"/>
+  <text x="205" y="339" text-anchor="middle" class="label">VM 1</text>
+  <text x="205" y="367" text-anchor="middle" class="detail">Start and check readiness</text>
+  <rect x="570" y="308" width="250" height="76" rx="8" fill="#e8f6f6" stroke="#07868b" stroke-width="1.5"/>
+  <text x="695" y="339" text-anchor="middle" class="label">VM 2</text>
+  <text x="695" y="367" text-anchor="middle" class="detail">Start after VM 1 is ready</text>
+  <path d="M330 346 H566" class="control" stroke-dasharray="7 5"/>
+  <text x="450" y="332" text-anchor="middle" class="detail">Startup order</text>
+
+  <path d="M205 384 V434 M695 384 V434" class="attachment"/>
+  <rect x="80" y="434" width="740" height="66" rx="8" fill="#f3edf9" stroke="#7b50b2" stroke-width="1.5"/>
+  <text x="450" y="462" text-anchor="middle" class="label">Private Ethernet network</text>
+  <text x="450" y="488" text-anchor="middle" class="detail">Both VMs attach to the same segment</text>
+</svg>

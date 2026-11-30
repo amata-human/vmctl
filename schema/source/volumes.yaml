@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Edit this source; schema/build.py generates the standalone schema.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  volume:
+    title: Persistent raw disk
+    description: Stack-owned unformatted block disk; allocation and size-overflow checks happen after schema validation.
+    type: object
+    additionalProperties: false
+    required: [size]
+    properties:
+      size:
+        description: >-
+          Positive integer capacity followed by KiB, MiB, GiB, or TiB. Resizing an
+          existing disk is not implied; validate the byte count and saved size.
+        type: string
+        pattern: '^0*[1-9][0-9]*(KiB|MiB|GiB|TiB)(?![\s\S])'
+        examples: [4GiB]
+      x-metadata:
+        description: User-defined information about this disk.
+        $ref: 'shared.yaml#/$defs/metadata'

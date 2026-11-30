@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: library-ubuntu-24-04-arm64-boots
+
+vms:
+  root:
+    image: library/ubuntu-24.04-arm64:latest
+    arch: aarch64
+    firmware: /usr/share/qemu-efi-aarch64/QEMU_EFI.fd
+    allow_egress: true
+    wait_ready: true
+    ready_timeout: 20m

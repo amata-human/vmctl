@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vm-system
+---
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: nico-vm-admin-transit
+  namespace: vm-system
+spec:
+  config: |-
+    {
+      "cniVersion": "0.3.1",
+      "name": "nico-vm-admin-transit",
+      "type": "bridge",
+      "bridge": "nico-vm-admin",
+      "mtu": 1500,
+      "macspoofchk": false,
+      "portIsolation": false,
+      "ipam": {}
+    }
+---
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: nico-vm-fabric-transit
+  namespace: vm-system
+spec:
+  config: |-
+    {
+      "cniVersion": "0.3.1",
+      "name": "nico-vm-fabric-transit",
+      "type": "bridge",
+      "bridge": "nico-vm-fabric",
+      "mtu": 1500,
+      "macspoofchk": false,
+      "portIsolation": false,
+      "ipam": {}
+    }

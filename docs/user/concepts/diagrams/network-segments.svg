@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+  <!-- SPDX-License-Identifier: MIT -->
+  <title id="title">Vmctl managed networks connect VM interfaces</title>
+  <desc id="desc">VM A and an appliance VM attach to Ethernet network A. VM B and a second interface on the same appliance attach to Ethernet network B. The appliance can provide explicitly configured DHCP, DNS, and routing services. Each network is a separate Ethernet segment. Host-provided egress and published ports are separate access features.</desc>
+  <style>
+    text { font-family: Inter, 'Segoe UI', Arial, sans-serif; fill: #183047; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .label { font-size: 22px; font-weight: 600; }
+    .detail { font-size: 20px; }
+    .white { fill: #fff; }
+    .attachment { fill: none; stroke: #07868b; stroke-width: 3; }
+  </style>
+  <rect width="900" height="560" rx="16" fill="#f3f6fa"/>
+  <text x="32" y="42" class="heading">Networks connect interfaces; appliances provide services</text>
+  <text x="32" y="74" class="detail">Example: one appliance VM joins two Ethernet segments.</text>
+
+  <rect x="40" y="116" width="220" height="144" rx="10" fill="#fff" stroke="#245fb2" stroke-width="2"/>
+  <path d="M50 116 H250 Q260 116 260 126 V164 H40 V126 Q40 116 50 116Z" fill="#245fb2"/>
+  <text x="150" y="148" text-anchor="middle" class="label white">VM A</text>
+  <text x="150" y="204" text-anchor="middle" class="detail">Guest workload</text>
+  <text x="150" y="236" text-anchor="middle" class="detail">One lab interface</text>
+
+  <rect x="300" y="116" width="300" height="144" rx="10" fill="#fff" stroke="#07868b" stroke-width="2"/>
+  <path d="M310 116 H590 Q600 116 600 126 V164 H300 V126 Q300 116 310 116Z" fill="#07868b"/>
+  <text x="450" y="148" text-anchor="middle" class="label white">Appliance VM</text>
+  <text x="450" y="201" text-anchor="middle" class="detail">DHCP, DNS, routing</text>
+  <text x="450" y="232" text-anchor="middle" class="detail">Configured explicitly</text>
+
+  <rect x="640" y="116" width="220" height="144" rx="10" fill="#fff" stroke="#245fb2" stroke-width="2"/>
+  <path d="M650 116 H850 Q860 116 860 126 V164 H640 V126 Q640 116 650 116Z" fill="#245fb2"/>
+  <text x="750" y="148" text-anchor="middle" class="label white">VM B</text>
+  <text x="750" y="204" text-anchor="middle" class="detail">Guest workload</text>
+  <text x="750" y="236" text-anchor="middle" class="detail">One lab interface</text>
+
+  <path d="M150 260 V340 M380 260 V340 M520 260 V340 M750 260 V340" class="attachment"/>
+  <g fill="#fff" stroke="#07868b" stroke-width="2">
+    <circle cx="150" cy="260" r="6"/><circle cx="380" cy="260" r="6"/>
+    <circle cx="520" cy="260" r="6"/><circle cx="750" cy="260" r="6"/>
+  </g>
+  <text x="274" y="306" text-anchor="middle" class="detail">Interfaces</text>
+  <text x="635" y="306" text-anchor="middle" class="detail">Interfaces</text>
+
+  <rect x="40" y="340" width="390" height="82" rx="10" fill="#f3edf9" stroke="#7b50b2" stroke-width="2"/>
+  <text x="235" y="373" text-anchor="middle" class="label">Network A</text>
+  <text x="235" y="403" text-anchor="middle" class="detail">Ethernet segment</text>
+  <rect x="470" y="340" width="390" height="82" rx="10" fill="#f3edf9" stroke="#7b50b2" stroke-width="2"/>
+  <text x="665" y="373" text-anchor="middle" class="label">Network B</text>
+  <text x="665" y="403" text-anchor="middle" class="detail">Ethernet segment</text>
+
+  <rect x="32" y="454" width="836" height="82" rx="10" fill="#e5edf7"/>
+  <text x="52" y="486" class="label">Separate access features</text>
+  <text x="52" y="516" class="detail">Host-provided egress: outbound access. Published ports: guest service access.</text>
+</svg>

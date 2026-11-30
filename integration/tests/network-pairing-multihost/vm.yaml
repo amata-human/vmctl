@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: integration-network-pairing-multihost-l1
+
+networks:
+  underlay: {}
+
+vms:
+  site-a:
+    image: integration/l1-topology-host
+    cpus: 8
+    memory_mib: 8192
+    nics:
+      - network: underlay
+        mac: "02:00:00:93:00:10"
+    allow_egress: true
+    env:
+      VM_INTEGRATION_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    wait_ready: true
+    ready_timeout: 10m
+
+  site-b:
+    image: integration/l1-topology-host
+    cpus: 4
+    memory_mib: 4096
+    nics:
+      - network: underlay
+        mac: "02:00:00:93:00:20"
+    env:
+      VM_INTEGRATION_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    wait_ready: true
+    ready_timeout: 10m
+
+  site-c:
+    image: integration/l1-topology-host
+    cpus: 4
+    memory_mib: 4096
+    nics:
+      - network: underlay
+        mac: "02:00:00:93:00:30"
+    env:
+      VM_INTEGRATION_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    wait_ready: true
+    ready_timeout: 10m

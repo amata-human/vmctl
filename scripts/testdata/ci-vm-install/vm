@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+printf '%s|%s\n' "$0" "$*" >> "$VM_INSTALL_TEST_LOG"

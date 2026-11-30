@@ -1,0 +1,18 @@
+--- a/crates/bmc-mock/src/libvirt/mod.rs
++++ b/crates/bmc-mock/src/libvirt/mod.rs
+@@ -588,9 +588,12 @@
+         reset_type: ResourceResetType,
+     ) -> Result<(), ActionError> {
+         use ResourceResetType::*;
+-        // Only a cold start loads the saved domain XML. Reboot and reset keep
+-        // the running domain's boot configuration and their existing semantics.
+-        if matches!(reset_type, On | ForceOn | PowerCycle) {
++        // Native libvirt loads saved XML only at cold start. The VM adapter also
++        // consumes its boot selection on reset, so reapply it before every boot.
++        if matches!(reset_type, On | ForceOn | PowerCycle)
++            || (self.config.uri == "vm:///system"
++                && matches!(reset_type, GracefulRestart | ForceRestart | FullPowerCycle))
++        {
+             self.reapply_effective_boot_order().await?;
+         }
+         match reset_type {

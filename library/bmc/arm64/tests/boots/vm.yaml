@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: library-bmc-arm64-boots
+
+vms:
+  target:
+    image: library/ubuntu-26.04-arm64:latest
+    arch: aarch64
+    firmware: /usr/share/qemu-efi-aarch64/QEMU_EFI.fd
+    wait_ready: false
+  bmc:
+    image: library/bmc-arm64:latest
+    power_target: target
+    depends_on: [target]
+    arch: aarch64
+    firmware: /usr/share/qemu-efi-aarch64/QEMU_EFI.fd
+    wait_ready: true
+    ready_timeout: 20m

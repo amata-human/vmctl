@@ -1,0 +1,129 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vmctl-state
+  namespace: vm-system
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: microk8s-hostpath
+  resources:
+    requests:
+      storage: 32Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nico-services
+  namespace: vm-system
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: nico-services
+  template:
+    metadata:
+      labels:
+        app: nico-services
+      annotations:
+        k8s.v1.cni.cncf.io/networks: |-
+          [
+            {"name":"nico-vm-admin-transit","interface":"admin-nico"},
+            {"name":"nico-vm-fabric-transit","interface":"fabric-nico"}
+          ]
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: services
+          image: vm-runtime:dev
+          imagePullPolicy: Never
+          command: ["/usr/local/bin/nico-services"]
+          securityContext:
+            runAsUser: 0
+            capabilities:
+              add: ["NET_ADMIN"]
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/run/nico-services-ready"]
+            periodSeconds: 1
+            failureThreshold: 30
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vmctl
+  namespace: vm-system
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vmctl
+  template:
+    metadata:
+      labels:
+        app: vmctl
+      annotations:
+        k8s.v1.cni.cncf.io/networks: |-
+          [
+            {"name":"nico-vm-admin-transit","interface":"admin-uplink"},
+            {"name":"nico-vm-fabric-transit","interface":"fabric-uplink"}
+          ]
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 600
+      containers:
+        - name: runtime
+          image: vm-runtime:dev
+          imagePullPolicy: Never
+          env:
+            - name: VM_STATE_DIR
+              value: /var/lib/vm
+            - name: VM_STACK_FILE
+              value: /home/vm/examples/k8s-vm-runtime/vm.yaml
+            - name: XDG_RUNTIME_DIR
+              value: /run/vm-runtime
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/run/vm-runtime/ready"]
+            periodSeconds: 2
+            failureThreshold: 900
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/vm
+            - name: runtime
+              mountPath: /run/vm-runtime
+            - name: stack
+              mountPath: /home/vm/examples/k8s-vm-runtime/vm.yaml
+              subPath: vm.yaml
+              readOnly: true
+            - name: vhost-vsock
+              mountPath: /dev/vhost-vsock
+            - name: tun
+              mountPath: /dev/net/tun
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: vmctl-state
+        - name: runtime
+          emptyDir: {}
+        - name: stack
+          configMap:
+            name: vmctl-stack
+        - name: vhost-vsock
+          hostPath:
+            path: /dev/vhost-vsock
+            type: CharDevice
+        - name: tun
+          hostPath:
+            path: /dev/net/tun
+            type: CharDevice

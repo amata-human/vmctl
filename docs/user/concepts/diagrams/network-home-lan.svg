@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+  <!-- SPDX-License-Identifier: MIT -->
+  <title id="title">One shared VM network</title>
+  <desc id="desc">A router provides a gateway to one shared Ethernet segment connected to VM 1, VM 2, and VM 3. The VMs share a broadcast domain, like in a home network.</desc>
+  <style>
+    text { font-family: Inter, 'Segoe UI', Arial, sans-serif; fill: #183047; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .label { font-size: 22px; font-weight: 600; }
+    .detail { font-size: 20px; }
+    .white { fill: #fff; }
+    .segment { fill: none; stroke-width: 4; stroke-linejoin: round; }
+    .network-a { stroke: #07868b; }
+  </style>
+  <rect width="1000" height="560" rx="16" fill="#f3f6fa"/>
+  <text x="32" y="42" class="heading">One shared VM network</text>
+  <text x="32" y="74" class="detail">VMs on one network share a broadcast domain, like in a home network.</text>
+
+  <rect x="290" y="106" width="420" height="108" rx="10" fill="#e8f6f6" stroke="#07868b" stroke-width="2"/>
+  <text x="500" y="142" text-anchor="middle" class="label">Router</text>
+  <text x="500" y="172" text-anchor="middle" class="detail">Shared network</text>
+
+  <path d="M340 214 V250 H180 V400 M500 214 V400 M660 214 V250 H820 V400" class="segment network-a"/>
+
+  <g fill="#fff" stroke="#245fb2" stroke-width="2">
+    <rect x="70" y="400" width="220" height="122" rx="10"/>
+    <rect x="390" y="400" width="220" height="122" rx="10"/>
+    <rect x="710" y="400" width="220" height="122" rx="10"/>
+  </g>
+  <g fill="#245fb2">
+    <path d="M80 400 H280 Q290 400 290 410 V448 H70 V410 Q70 400 80 400Z"/>
+    <path d="M400 400 H600 Q610 400 610 410 V448 H390 V410 Q390 400 400 400Z"/>
+    <path d="M720 400 H920 Q930 400 930 410 V448 H710 V410 Q710 400 720 400Z"/>
+  </g>
+  <g fill="#fff" stroke="#07868b" stroke-width="3">
+    <circle cx="180" cy="400" r="6"/>
+    <circle cx="500" cy="400" r="6"/>
+    <circle cx="820" cy="400" r="6"/>
+  </g>
+  <text x="180" y="433" text-anchor="middle" class="label white" font-size="18">Network A interface</text>
+  <text x="500" y="433" text-anchor="middle" class="label white" font-size="18">Network A interface</text>
+  <text x="820" y="433" text-anchor="middle" class="label white" font-size="18">Network A interface</text>
+  <text x="180" y="492" text-anchor="middle" class="detail">VM 1</text>
+  <text x="500" y="492" text-anchor="middle" class="detail">VM 2</text>
+  <text x="820" y="492" text-anchor="middle" class="detail">VM 3</text>
+</svg>

@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: passt-mtu
+networks:
+  passt-mtu-link: {mtu: 1500}
+vms:
+  passt-mtu-tor:
+    image: library/tor-amd64:latest
+    arch: x86_64
+    accelerator: kvm
+    cpu_model: host
+    cpus: 2
+    memory_mib: 2048
+    nics:
+      - {network: passt-mtu-link, mac: "52:54:00:78:00:01", ip: 10.78.0.1/24}
+    allow_egress: true
+    wait_ready: true
+    ready_timeout: 5m
+  passt-mtu-host:
+    image: library/ubuntu-26.04-amd64:latest
+    arch: x86_64
+    accelerator: kvm
+    cpu_model: host
+    cpus: 2
+    memory_mib: 2048
+    nics:
+      - {network: passt-mtu-link, mac: "52:54:00:78:00:02", ip: 10.78.0.2/24}
+    allow_egress: true
+    wait_ready: true
+    ready_timeout: 5m

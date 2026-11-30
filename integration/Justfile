@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+launcher_image := env_var_or_default("VM_INTEGRATION_LAUNCHER_IMAGE", "vm-integration-launcher:dev")
+
+default:
+    @just --list
+
+# Compile the vm binary that the launcher and L1 hosts exercise.
+vm-binary:
+    just --justfile "{{ justfile_directory() }}/../Justfile" build
+
+# Compile the result-manifest helper used by both acceptance suites.
+result-tool:
+    CGO_ENABLED=0 go build \
+        -o "{{ justfile_directory() }}/../build/bin/vm-integration-result" \
+        ./cmd/result
+
+# Compile helpers used by direct-host functional acceptance.
+test-tools: result-tool
+    CGO_ENABLED=0 go build \
+        -o "{{ justfile_directory() }}/../build/bin/vm-integration-registry" \
+        ./tests/registry-transfer/cmd/registry
+    "{{ justfile_directory() }}/../library/bmc/shims/build-amd64.sh" \
+        "{{ justfile_directory() }}/../build/bin"
+
+# Build the non-root container that launches L1 compatibility VMs.
+launcher:
+    docker build \
+        --build-arg RUNNER_UID="$(id -u)" \
+        --build-arg RUNNER_GID="$(id -g)" \
+        --file "{{ justfile_directory() }}/Dockerfile" \
+        --tag "{{ launcher_image }}" \
+        "{{ justfile_directory() }}/.."
+
+# Build every L1 image through the repository-built vm CLI.
+build: vm-binary launcher
+    "{{ justfile_directory() }}/scripts/build.sh" build
+
+# Build selected L1 images on a disposable CI host using its PATH-installed vm.
+ci-build:
+    VM_INTEGRATION_CONTAINER=1 VM_INTEGRATION_VM_BINARY="$(command -v vm)" \
+        "{{ justfile_directory() }}/scripts/build.sh" build
+
+# Push already-built L1 images to NVCR.
+push: vm-binary launcher
+    "{{ justfile_directory() }}/scripts/build.sh" push
+
+# Build and push every L1 image to NVCR.
+build-push: vm-binary launcher
+    "{{ justfile_directory() }}/scripts/build.sh" build-push
+
+# Build, publish, or build and publish one reusable-library image.
+library-build image action="build-push": vm-binary launcher
+    "{{ justfile_directory() }}/scripts/build-library.sh" "{{ image }}" "{{ action }}"
+
+# Run every selected complex acceptance test directly on the L0 host.
+acceptance: vm-binary test-tools
+    PATH="${GOBIN:-{{ justfile_directory() }}/../build/bin}:$PATH" "{{ justfile_directory() }}/scripts/run-l0-acceptance.sh"
+
+# Pull the L1 matrix and verify host setup, doctor, and daemon operation.
+compat: vm-binary result-tool
+    PATH="{{ justfile_directory() }}/../build/bin:$PATH" "{{ justfile_directory() }}/scripts/run-l1-compat.sh"
+
+# List every direct-host functional acceptance test key.
+list-tests:
+    @bash -c '. "{{ justfile_directory() }}/scripts/lib.sh"; acceptance_test_definitions'
+
+# List every L1 host compatibility base.
+list-bases:
+    @bash -c '. "{{ justfile_directory() }}/scripts/lib.sh"; integration_bases'
+
+# Validate both acceptance harnesses without starting a VM.
+check: vm-binary test-tools launcher
+    "{{ justfile_directory() }}/scripts/check.sh"

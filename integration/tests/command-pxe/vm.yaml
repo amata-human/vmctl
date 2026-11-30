@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.2"
+name: integration-command-pxe
+
+vms:
+  tower:
+    image:
+      tag: integration/command-pxe/tower
+      build:
+        path: images/tower
+    env:
+      PXE_CIDR: {value: 10.78.0.0/24}
+      PXE_ADDRESS: {value: 10.78.0.2/24}
+      PXE_GATEWAY: {value: 10.78.0.1}
+      PXE_DNS_SERVER: {value: 10.78.0.2}
+      PXE_INTERFACE: {value: enp1s0}
+    nics:
+      - network: default
+        mac: "02:00:00:78:00:02"
+    allow_egress: true
+    wait_ready: true
+  target:
+    image:
+      tag: integration/command-pxe/target
+      build:
+        path: images/target
+    memory_mib: 8192
+    nics:
+      - network: default
+        mac: "02:00:00:78:00:10"
+    wait_ready: true
+    depends_on: [tower]
+  bmc:
+    image:
+      tag: integration/command-pxe/bmc
+      build:
+        path: images/bmc
+    power_target: target
+    nics:
+      - network: default
+        ip: 10.78.0.3/24
+        mac: "02:00:00:78:00:03"
+    wait_ready: true
+    depends_on: [target]

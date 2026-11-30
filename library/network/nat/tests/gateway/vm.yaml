@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: library-nat-gateway
+
+vms:
+  nat:
+    image: library/nat-amd64:latest
+    env:
+      NAT_CIDR: {value: 10.84.0.0/24}
+      NAT_ADDRESS: {value: 10.84.0.9/24}
+    nics:
+      - network: default
+        mac: "02:00:00:84:00:01"
+    allow_egress: true
+    wait_ready: true

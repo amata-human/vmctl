@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+version: "0.6"
+name: freeze-kube
+networks:
+  freeze-lan:
+    mtu: 1500
+devices:
+  mlx5-control:
+    build: ../src/library/devices/mlx5/cmd/mlx5-checkpoint
+    parameters:
+      mac: "02:00:00:77:00:0a"
+  mlx5-worker-a:
+    build: ../src/library/devices/mlx5/cmd/mlx5-checkpoint
+    parameters:
+      mac: "02:00:00:77:00:0b"
+  mlx5-worker-b:
+    build: ../src/library/devices/mlx5/cmd/mlx5-checkpoint
+    parameters:
+      mac: "02:00:00:77:00:0c"
+vms:
+  freeze-control:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpu_model: host
+    cpus: 2
+    memory_mib: 2048
+    tpm: {}
+    allow_egress: true
+    nics: []
+    devices:
+      fabric:
+        source: mlx5-control
+        port: nic
+        network: freeze-lan
+    wait_ready: true
+  freeze-worker-a:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpu_model: host
+    cpus: 1
+    memory_mib: 1024
+    tpm: {}
+    allow_egress: true
+    nics: []
+    devices:
+      fabric:
+        source: mlx5-worker-a
+        port: nic
+        network: freeze-lan
+    wait_ready: true
+  freeze-worker-b:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpu_model: host
+    cpus: 1
+    memory_mib: 1024
+    tpm: {}
+    allow_egress: true
+    nics: []
+    devices:
+      fabric:
+        source: mlx5-worker-b
+        port: nic
+        network: freeze-lan
+    wait_ready: true

@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+interface:
+  display_name: "Deploy vmctl VM"
+  short_description: "Launch the ready vmctl development image"
+  default_prompt: "Use $deploy-vmctl-vm to test checkout-built vmctl or daemon lifecycle changes in the native AMD64 or ARM64 development image with nested KVM."

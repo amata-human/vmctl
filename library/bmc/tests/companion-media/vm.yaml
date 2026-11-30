@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.2"
+name: library-bmc-companion-media
+
+vms:
+  target:
+    image: library/ubuntu-26.04-amd64:latest
+    # The companion check runs in the UEFI Shell, so the target boots OVMF.
+    firmware: /usr/share/ovmf/OVMF.fd
+    wait_ready: true
+  bmc:
+    image:
+      tag: library-test/bmc-companion-media
+      build:
+        path: fixture
+    power_target: target
+    wait_ready: true
+    depends_on: [target]

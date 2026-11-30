@@ -1,0 +1,17 @@
+--- a/crates/bmc-mock/src/redfish/computer_system.rs
++++ b/crates/bmc-mock/src/redfish/computer_system.rs
+@@ -920,6 +920,14 @@
+             .into_response(StatusCode::BAD_REQUEST);
+     };
+ 
++    // HPE iLO uses GracefulRestart for a warm reset even without a running OS.
++    let reset_type = match (state.bmc_vendor, reset_type) {
++        (redfish::oem::BmcVendor::Hpe, crate::ResourceResetType::GracefulRestart) => {
++            crate::ResourceResetType::ForceRestart
++        }
++        (_, reset_type) => reset_type,
++    };
++
+     // Reply with a failure if the power request is invalid for the current state.
+     // Note: This logic is duplicated with that in machine-a-tron's MachineStateMachine, because
+     // we don't want to block waiting for the power control implementation to reply. Doing so may

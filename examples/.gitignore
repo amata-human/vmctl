@@ -1,0 +1,6 @@
+# Local VM state and image build artifacts.
+build/
+state/
+.state/
+output/
+packer-manifest.json

@@ -1,0 +1,409 @@
+--- a/crates/bmc-mock/src/lib.rs
++++ b/crates/bmc-mock/src/lib.rs
+@@ -320,6 +320,27 @@
+     ) -> impl Future<Output = Result<(), ActionError>> + Send;
+ 
+     fn state_refresh_indication(&self);
++
++    fn virtual_media_id(
++        &self,
++        _device: &str,
++        _image: &str,
++    ) -> impl Future<Output = Result<Option<String>, ActionError>> + Send {
++        async { Ok(None) }
++    }
++
++    fn boot_virtual_media_once(
++        &self,
++        _device: &str,
++        _image: &str,
++        _media_id: &str,
++    ) -> impl Future<Output = Result<(), ActionError>> + Send {
++        async {
++            Err(ActionError::BadRequest(eyre::eyre!(
++                "explicit media boot is unsupported"
++            )))
++        }
++    }
+ }
+ 
+ pub trait HostnameQuerying: std::fmt::Debug + Send + Sync {
+--- a/crates/bmc-mock/src/libvirt/mod.rs
++++ b/crates/bmc-mock/src/libvirt/mod.rs
+@@ -151,8 +151,21 @@
+ 
+ #[derive(Debug)]
+ enum LibvirtMessage {
++    MediaIdentity {
++        device: String,
++        image: String,
++        reply: oneshot::Sender<Result<Option<String>, ActionError>>,
++    },
++    BootMedia {
++        device: String,
++        image: String,
++        media_id: String,
++        reply: oneshot::Sender<Result<(), ActionError>>,
++    },
+     PollPower,
+-    SendPowerCommand { reset_type: ResourceResetType },
++    SendPowerCommand {
++        reset_type: ResourceResetType,
++    },
+     Refresh,
+     PersistState,
+     Stop(oneshot::Sender<Result<(), PersistenceError>>),
+@@ -387,6 +400,162 @@
+             })
+     }
+ 
++    // Reconcile just this device inside the actor before answering the synchronous
++    // OEM request. Do not reapply ordinary disk/network policy during a media boot.
++    async fn reconcile_requested_media(
++        &mut self,
++        device: &str,
++        image: &str,
++    ) -> Result<(), ActionError> {
++        if self.config.uri != "vm:///system" || device != "ConfigCd" {
++            return Err(ActionError::BadRequest(eyre::eyre!(
++                "explicit media boot is unsupported"
++            )));
++        }
++        let state = self
++            .system_state
++            .as_ref()
++            .and_then(Weak::upgrade)
++            .ok_or_else(|| {
++                ActionError::Internal(eyre::eyre!(
++                    "libvirt backend is not bound to BMC mock state"
++                ))
++            })?;
++        let system = state.controlled_system().ok_or_else(|| {
++            ActionError::Internal(eyre::eyre!(
++                "BMC mock state has no controlled ComputerSystem"
++            ))
++        })?;
++        let desired = AppliedState::from(system)
++            .virtual_media
++            .remove(device)
++            .ok_or_else(|| {
++                ActionError::BadRequest(eyre::eyre!("configuration media device is unavailable"))
++            })?;
++        if desired["Image"].as_str() != Some(image)
++            || desired["Inserted"] != true
++            || desired["WriteProtected"] != true
++        {
++            return Err(ActionError::BadRequest(eyre::eyre!(
++                "boot requires the exact inserted read-only image and media identity"
++            )));
++        }
++        if self.applied_state.virtual_media.get(device) != Some(&desired) {
++            self.apply_virtual_media(&desired).await?;
++            self.applied_state
++                .virtual_media
++                .insert(device.to_owned(), desired);
++        }
++        Ok(())
++    }
++
++    async fn inserted_media_id(
++        &mut self,
++        device: &str,
++        image: &str,
++    ) -> Result<Option<String>, ActionError> {
++        if self.config.uri != "vm:///system" {
++            return Ok(None);
++        }
++        self.reconcile_requested_media(device, image).await?;
++        let target = self.target_for_device(device)?;
++        let output = self
++            .virsh(&["domblklist", "--details", &self.config.domain])
++            .await
++            .map_err(ActionError::Internal)?;
++        let text = String::from_utf8(output.stdout).map_err(|error| {
++            ActionError::Internal(eyre::Report::new(error).wrap_err("invalid block list"))
++        })?;
++        let mut identity = None;
++        for line in text.lines() {
++            let fields: Vec<_> = line.split_whitespace().collect();
++            if fields.len() == 4 && fields[2] == target {
++                let id = fields[3]
++                    .strip_prefix("vm-media://")
++                    .filter(|id| !id.is_empty())
++                    .ok_or_else(|| {
++                        ActionError::BadRequest(eyre::eyre!(
++                            "backend did not supply a media identity"
++                        ))
++                    })?;
++                if identity.replace(id.to_owned()).is_some() {
++                    return Err(ActionError::BadRequest(eyre::eyre!(
++                        "multiple media identities match the device"
++                    )));
++                }
++            }
++        }
++        Ok(identity)
++    }
++
++    async fn boot_virtual_media_once(
++        &mut self,
++        device: &str,
++        image: &str,
++        media_id: &str,
++    ) -> Result<(), ActionError> {
++        if self.inserted_media_id(device, image).await?.as_deref() != Some(media_id) {
++            return Err(ActionError::BadRequest(eyre::eyre!(
++                "inserted media identity changed"
++            )));
++        }
++        let output = self
++            .virsh(&["boot-selection", &self.config.domain])
++            .await
++            .map_err(ActionError::Internal)?;
++        let selection: serde_json::Value =
++            serde_json::from_slice(&output.stdout).map_err(|error| {
++                ActionError::Internal(eyre::Report::new(error).wrap_err("invalid boot selection"))
++            })?;
++        if selection["reserved"]["media_id"].as_str() == Some(media_id) {
++            return Ok(());
++        }
++        if selection["attempt"]["media_id"].as_str() == Some(media_id) {
++            return match selection["attempt"]["state"].as_str() {
++                Some("started") => Ok(()),
++                Some("uncertain") => Err(ActionError::BadRequest(eyre::eyre!(
++                    "previous media boot outcome is uncertain; inspect the target before rearming"
++                ))),
++                _ => Err(ActionError::BadRequest(eyre::eyre!(
++                    "unrecognized media boot attempt"
++                ))),
++            };
++        }
++        match selection["pending"]["boot_device"].as_str() {
++            Some("network") => {
++                self.virsh(&["boot-default", &self.config.domain])
++                    .await
++                    .map_err(ActionError::Internal)?;
++            }
++            Some("media") if selection["pending"]["media_id"].as_str() != Some(media_id) => {
++                return Err(ActionError::BadRequest(eyre::eyre!(
++                    "another media boot selection is pending"
++                )));
++            }
++            _ => {}
++        }
++        self.virsh(&["boot-once-media", &self.config.domain, media_id])
++            .await
++            .map_err(ActionError::Internal)?;
++        let output = self
++            .virsh(&["domstate", &self.config.domain])
++            .await
++            .map_err(ActionError::Internal)?;
++        let command = match String::from_utf8_lossy(&output.stdout).trim() {
++            "running" => "reset",
++            "shut off" => "start",
++            _ => {
++                return Err(ActionError::BadRequest(eyre::eyre!(
++                    "target power state is not bootable"
++                )));
++            }
++        };
++        // Preserve ordinary Redfish policy; the daemon owns the exact media attempt.
++        self.domain_command(command)
++            .await
++            .map_err(ActionError::Internal)
++    }
++
+     async fn target_is_attached(&self, target: &str) -> eyre::Result<bool> {
+         let output = self
+             .virsh(&["domblklist", "--details", &self.config.domain])
+@@ -445,7 +614,10 @@
+         write_protected: bool,
+     ) -> eyre::Result<()> {
+         let target = self.target_for_device(device_id)?;
+-        self.detach_target(target).await?;
++        // The VM adapter replaces media atomically and preserves identical content on retry.
++        if self.config.uri != "vm:///system" {
++            self.detach_target(target).await?;
++        }
+         let xml = virtual_media_xml(device_id, target, image, write_protected)?;
+         let file =
+             tempfile::NamedTempFile::new().context("could not create temporary device XML")?;
+@@ -687,6 +859,42 @@
+         message: LibvirtMessage,
+     ) -> ActorResult {
+         match message {
++            LibvirtMessage::MediaIdentity {
++                device,
++                image,
++                reply,
++            } => {
++                let result = self.inserted_media_id(&device, &image).await;
++                if let Err(result) = reply.send(result) {
++                    match result {
++                        Err(error) => {
++                            tracing::warn!(%error, "media identity requester disconnected")
++                        }
++                        Ok(_) => tracing::debug!("media identity requester disconnected"),
++                    }
++                }
++                ActorResult::Noop
++            }
++            LibvirtMessage::BootMedia {
++                device,
++                image,
++                media_id,
++                reply,
++            } => {
++                let result = self
++                    .boot_virtual_media_once(&device, &image, &media_id)
++                    .await;
++                self.refresh_power_state().await;
++                if let Err(result) = reply.send(result) {
++                    match result {
++                        Err(error) => tracing::warn!(%error, "media boot requester disconnected"),
++                        Ok(()) => {
++                            tracing::debug!("media boot requester disconnected after completion")
++                        }
++                    }
++                }
++                ActorResult::Noop
++            }
+             LibvirtMessage::Stop(reply) => {
+                 reply.send(self.save_state()).ok();
+                 ActorResult::Stop
+@@ -744,6 +952,44 @@
+ }
+ 
+ impl Callbacks for LibvirtCallbacks {
++    async fn virtual_media_id(
++        &self,
++        device: &str,
++        image: &str,
++    ) -> Result<Option<String>, ActionError> {
++        let (reply, result) = oneshot::channel();
++        self.mailbox
++            .send(LibvirtMessage::MediaIdentity {
++                device: device.into(),
++                image: image.into(),
++                reply,
++            })
++            .map_err(|error| ActionError::Internal(error.into()))?;
++        result
++            .await
++            .map_err(|error| ActionError::Internal(error.into()))?
++    }
++
++    async fn boot_virtual_media_once(
++        &self,
++        device: &str,
++        image: &str,
++        media_id: &str,
++    ) -> Result<(), ActionError> {
++        let (reply, result) = oneshot::channel();
++        self.mailbox
++            .send(LibvirtMessage::BootMedia {
++                device: device.into(),
++                image: image.into(),
++                media_id: media_id.into(),
++                reply,
++            })
++            .map_err(|error| ActionError::Internal(error.into()))?;
++        result
++            .await
++            .map_err(|error| ActionError::Internal(error.into()))?
++    }
++
+     fn get_power_state(&self) -> MockPowerState {
+         *self.power_state.read().expect("power state lock poisoned")
+     }
+--- a/crates/bmc-mock/src/redfish/virtual_media.rs
++++ b/crates/bmc-mock/src/redfish/virtual_media.rs
+@@ -129,6 +129,13 @@
+             &eject_media_target(SYSTEM_ID, DEVICE_ID),
+             post(eject_media::<C>),
+         )
++        .route(
++            &format!(
++                "{}/Actions/Oem/VM.BootOnce",
++                resource(SYSTEM_ID, DEVICE_ID).odata_id
++            ),
++            post(boot_once::<C>),
++        )
+ }
+ 
+ async fn get_collection<C: Callbacks>(
+@@ -164,7 +171,73 @@
+     else {
+         return http::not_found();
+     };
+-    device.to_json(&system_id).into_ok_response()
++    let mut body = device.to_json(&system_id);
++    if device_id == "ConfigCd"
++        && body["Inserted"] == true
++        && body["WriteProtected"] == true
++        && let Some(image) = body["Image"].as_str()
++        && let Some(callbacks) = &state.callbacks
++    {
++        match callbacks.virtual_media_id(&device_id, image).await {
++            Ok(Some(id)) => body["Oem"] = json!({"VM": {"MediaId": id}}),
++            Ok(None) => {}
++            Err(error) => return media_error(error),
++        }
++    }
++    body.into_ok_response()
++}
++
++fn media_error(error: crate::ActionError) -> Response {
++    let status = match &error {
++        crate::ActionError::BadRequest(_) => axum::http::StatusCode::BAD_REQUEST,
++        crate::ActionError::Internal(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR,
++    };
++    tracing::warn!(%error, "explicit media operation failed");
++    json!(error.to_string()).into_response(status)
++}
++
++async fn boot_once<C: Callbacks>(
++    State(state): State<BmcState<C>>,
++    Path((system_id, device_id)): Path<(String, String)>,
++    Json(request): Json<serde_json::Value>,
++) -> Response {
++    let Some(device) = state
++        .system_state
++        .find(&system_id)
++        .and_then(|system| system.virtual_media())
++        .and_then(|media| media.find_device(&device_id))
++    else {
++        return http::not_found();
++    };
++    let (Some(image), Some(id)) = (
++        request.get("Image").and_then(serde_json::Value::as_str),
++        request.get("MediaId").and_then(serde_json::Value::as_str),
++    ) else {
++        return http::bad_request("Image and MediaId must be strings");
++    };
++    {
++        let current = device.media.lock().expect("mutex poisoned");
++        if device_id != "ConfigCd"
++            || !current.inserted
++            || !current.write_protected
++            || current.image.as_deref() != Some(image)
++            || id.is_empty()
++        {
++            return http::bad_request(
++                "boot requires the exact inserted read-only image and media identity",
++            );
++        }
++    }
++    let Some(callbacks) = &state.callbacks else {
++        return http::bad_request("media boot backend is unavailable");
++    };
++    match callbacks
++        .boot_virtual_media_once(&device_id, image, id)
++        .await
++    {
++        Ok(()) => json!({"MediaId": id, "Image": image}).into_ok_response(),
++        Err(error) => media_error(error),
++    }
+ }
+ 
+ async fn insert_media<C: Callbacks>(

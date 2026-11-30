@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="530" viewBox="0 0 900 530" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+  <!-- SPDX-License-Identifier: MIT -->
+  <title id="title">Vmctl named volumes survive VM replacement</title>
+  <desc id="desc">Two successive stages show an original VM and its replacement, each with its own system disk. The same named volume persists through removal of the original VM or ordinary stack teardown, then attaches to the replacement as an additional disk. These attachments occur at different times: a volume can attach to only one VM at a time.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L8 5 L1 9" fill="none" stroke="#245fb2" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Inter, 'Segoe UI', Arial, sans-serif; fill: #183047; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .label { font-size: 22px; font-weight: 600; }
+    .detail { font-size: 20px; }
+    .muted { fill: #536982; }
+    .white { fill: #fff; }
+  </style>
+  <rect width="900" height="620" rx="16" fill="#f3f6fa"/>
+  <text x="32" y="44" class="heading">Replace the VM, retain the data</text>
+  <text x="32" y="76" class="detail muted">Two stages in time • one named volume</text>
+
+  <text x="54" y="121" class="label">1. Original VM</text>
+  <text x="526" y="121" class="label">2. Replacement VM</text>
+  <rect x="40" y="140" width="334" height="164" rx="10" fill="#fff" stroke="#245fb2" stroke-width="2"/>
+  <path d="M50 140 H364 Q374 140 374 150 V188 H40 V150 Q40 140 50 140Z" fill="#245fb2"/>
+  <text x="207" y="172" text-anchor="middle" class="label white">Original guest OS</text>
+  <rect x="60" y="210" width="294" height="70" rx="8" fill="#eaf1fb"/>
+  <text x="207" y="240" text-anchor="middle" class="label">System disk</text>
+  <text x="207" y="267" text-anchor="middle" class="detail">Belongs to this VM</text>
+
+  <path d="M389 219 H509" fill="none" stroke="#245fb2" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="450" y="253" text-anchor="middle" class="detail muted">Remove</text>
+  <text x="450" y="279" text-anchor="middle" class="detail muted">and recreate</text>
+
+  <rect x="526" y="140" width="334" height="164" rx="10" fill="#fff" stroke="#07868b" stroke-width="2"/>
+  <path d="M536 140 H850 Q860 140 860 150 V188 H526 V150 Q526 140 536 140Z" fill="#07868b"/>
+  <text x="693" y="172" text-anchor="middle" class="label white">Replacement guest OS</text>
+  <rect x="546" y="210" width="294" height="70" rx="8" fill="#e8f5f4"/>
+  <text x="693" y="240" text-anchor="middle" class="label">New system disk</text>
+  <text x="693" y="267" text-anchor="middle" class="detail">Belongs to the new VM</text>
+
+  <path d="M207 304 V387 M693 304 V387" fill="none" stroke="#7b50b2" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="227" y="343" class="detail">Attached before</text>
+  <text x="673" y="343" text-anchor="end" class="detail">Attached after</text>
+  <rect x="100" y="388" width="700" height="102" rx="10" fill="#f3edf9" stroke="#7b50b2" stroke-width="2"/>
+  <text x="450" y="423" text-anchor="middle" class="label">Same named volume • additional guest disk</text>
+  <text x="450" y="454" text-anchor="middle" class="detail">Kept through VM removal and ordinary stack teardown</text>
+  <text x="450" y="480" text-anchor="middle" class="detail">At most one VM attachment at a time</text>
+</svg>

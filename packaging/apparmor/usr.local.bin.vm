@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+# Ubuntu 24.04+ requires an executable-specific opt-in for unprivileged user
+# namespaces. vm uses the namespace only for its rootless L2 network runtime.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile vm /usr/local/bin/vm flags=(unconfined) {
+  userns,
+
+  include if exists <local/usr.local.bin.vm>
+}

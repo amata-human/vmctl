@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.5"
+name: integration-devices
+devices:
+  doorbell:
+    build: ../../../devices/simple
+vms:
+  simple-left:
+    image: library/ubuntu-26.04-arm64:latest
+    firmware: /usr/share/qemu-efi-aarch64/QEMU_EFI.fd
+    accelerator: kvm
+    cpus: 1
+    memory_mib: 1024
+    allow_egress: true
+    wait_ready: true
+    env:
+      VM_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    devices:
+      doorbell:
+        source: doorbell
+        port: left

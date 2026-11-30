@@ -1,0 +1,465 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Edit this source; schema/build.py generates the standalone schema.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  vm:
+    title: Virtual machine
+    description: >-
+      A VM with named hardware attachments and explicit dependencies. Retained
+      compute, firmware, and probe fields follow documented canonical forms.
+      This schema cannot compute effective defaults or plan restarts/recreation.
+    $comment: >-
+      Resource identity, attachment identity, and hardware placement are distinct.
+      Moving or sorting map entries must preserve saved IDs and placement. Adding
+      an attachment allocates it independently without moving existing hardware.
+      Renaming a VM or attachment requires an explicit identity mapping to preserve
+      existing state. Evaluate setting changes and restart or replacement effects
+      separately from identity. Guest images or services remain responsible for
+      addressing and disk formatting or mounting.
+    type: object
+    additionalProperties: false
+    properties:
+      image:
+        description: >-
+          VM boot image tag or catalog reference; also names a sibling build's
+          output. Without image, build is required and the resolver derives its
+          stack/VM output tag. Image availability and build/pull policy are separate.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+        examples: [demo/app:latest]
+      build:
+        description: Optional local VM image recipe, alongside image; moving fields does not imply automatic builds or pulls.
+        $ref: '#/$defs/vmBuild'
+      arch:
+        description: Guest architecture; aliases normalize to x86_64 or aarch64, while host follows the execution/daemon host.
+        enum: [host, x86_64, aarch64, x86, amd64, aarch, arm64]
+        default: host
+      accelerator:
+        description: >-
+          auto prefers available native KVM and may fall back to TCG; kvm requires
+          KVM; tcg forces emulation. Changes may restart the VM while preserving identity.
+        enum: [auto, kvm, tcg]
+        default: auto
+      machine_type:
+        description: QEMU machine selection and properties; omission uses architecture defaults. Changes may restart the VM.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+      cpu_model:
+        description: QEMU CPU expression overriding image/runtime defaults; a changed effective model may require recreation.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+      smbios:
+        description: Guest system/baseboard identity overrides; effective changes may require recreation.
+        $ref: '#/$defs/smbios'
+      nic_model:
+        description: Ordinary guest NIC model and properties; defaults are platform-dependent, and changes may require recreation.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+      firmware:
+        description: Boot firmware path relative to the manifest, or an OCI firmware package selected for the guest architecture.
+        oneOf:
+          - $ref: 'shared.yaml#/$defs/nonblankString'
+          - $ref: '#/$defs/firmwareImage'
+      netboot:
+        description: >-
+          Select UEFI network-boot protocols. Omission or selecting both PXE and HTTP
+          leaves firmware behavior unchanged; an effective change requires machine recreation.
+        $ref: '#/$defs/netboot'
+      tpm:
+        description: >-
+          Attach a persistent software TPM 2.0 when this mapping is present, including
+          tpm: {}. Omission means no TPM. Adding or removing it requires a machine restart.
+        $ref: '#/$defs/tpm'
+      cpus:
+        description: Integer vCPU override, not a container quota. Zero or omission inherits defaults; the effective count must be positive. Changes require restart.
+        type: integer
+        minimum: 0
+        examples: [2]
+      memory_mib:
+        description: Guest RAM override in MiB. Zero or omission inherits defaults; effective memory must be positive. Changes require restart.
+        type: integer
+        minimum: 0
+        examples: [2048]
+      hugetlb_backed:
+        description: Preallocate guest memory from the host HugeTLB pool; host availability must be checked and changes require restart.
+        type: boolean
+        default: false
+      max_nic_slots:
+        description: >-
+          Ordinary NIC capacity, 1–33, default 8. It must also cover this VM's NIC
+          count, including the automatic default NIC when nics is omitted, which
+          requires semantic validation. Native uplinks and egress do not count.
+        type: integer
+        minimum: 1
+        maximum: 33
+        default: 8
+      nics:
+        description: >-
+          Omit this map to attach one ordinary NIC to the host's default network;
+          use {} for no ordinary NICs. Explicit entries are named attachment
+          identities referencing declared networks and replace the automatic NIC.
+          Egress and native device attachments are independent of this setting.
+        $comment: >-
+          Resolve omission before counting NIC capacity. Retain the host default-network
+          behavior, including creating that network if absent. The implicit connection
+          does not require a top-level network declaration and does not resolve through
+          a similarly named declaration. Persist its attachment identity independently
+          of map ordering without reserving a user-provided attachment name. Schema
+          validation must preserve omission versus an explicit empty map; it does not
+          insert or allocate the default NIC.
+        type: object
+        maxProperties: 33
+        propertyNames:
+          $ref: 'shared.yaml#/$defs/localName'
+        additionalProperties:
+          description: One ordinary NIC attachment with stable local identity.
+          $ref: 'attachments.yaml#/$defs/nic'
+      volumes:
+        description: Named raw disk attachments; reordering must preserve saved identities and placement.
+        type: object
+        propertyNames:
+          $ref: 'shared.yaml#/$defs/localName'
+        additionalProperties:
+          description: One VM-local persistent disk attachment.
+          $ref: 'attachments.yaml#/$defs/volumeAttachment'
+      devices:
+        description: >-
+          Map of local binding names to named or inline device instances. This is
+          the documented explicit-name form; unnamed declarations are not yet specified.
+        type: object
+        propertyNames:
+          $ref: 'shared.yaml#/$defs/localName'
+        additionalProperties:
+          description: One VM device binding with an explicit stable local name.
+          $ref: 'attachments.yaml#/$defs/deviceAttachment'
+      enable_host_egress:
+        description: >-
+          Enable a separate host-provided network interface for outbound connectivity
+          and published ports. Must be true for nonempty ports. Does not control
+          traffic through other interfaces.
+        type: boolean
+        default: false
+      ports:
+        description: >-
+          Host-to-guest TCP publications in Compose-style long form. Loopback only,
+          one explicit host port per entry; ranges and other protocols are not supported.
+          Check host-port uniqueness across VMs and availability before applying.
+        type: array
+        items:
+          description: One explicit TCP forwarding rule.
+          $ref: '#/$defs/publishedPort'
+        default: []
+      environment:
+        description: >-
+          Guest environment values delivered at first boot: literal strings or explicit
+          value_from.env imports from the environment invoking vm. Strings are never
+          interpolated. Effective changes may require recreation; encoded size and
+          managed SSH injection need runtime checks.
+        $ref: '#/$defs/environment'
+      wait_ready:
+        description: >-
+          Retained VM-level startup readiness wait using its effective probe.
+          This is separate from depends_on.service_started and does not define a
+          new dependency readiness condition. A probe must be available at runtime.
+        type: boolean
+        default: false
+      ready_timeout:
+        description: Overall positive readiness deadline; omission uses 30m when wait_ready is true. Validate duration range before effects.
+        $ref: 'shared.yaml#/$defs/positiveDuration'
+        examples: [30m]
+      probes:
+        description: Readiness/health slot overrides; each slot replaces its image default rather than partially merging it.
+        $ref: 'probes.yaml#/$defs/probes'
+      depends_on:
+        description: >-
+          Map of VM references to startup conditions. Only service_started is
+          currently specified; check references and cycles after structural validation.
+        type: object
+        propertyNames:
+          $ref: 'shared.yaml#/$defs/localName'
+        additionalProperties:
+          description: One startup prerequisite and its explicit condition.
+          $ref: '#/$defs/dependency'
+      power_control_target:
+        description: VM in this stack that this BMC may power-control; validate target existence, ownership, and no self-reference.
+        $ref: 'shared.yaml#/$defs/localName'
+      x-metadata:
+        description: User-defined VM information and notes about scalar fields or collections.
+        $ref: 'shared.yaml#/$defs/metadata'
+    anyOf:
+      - required: [image]
+      - required: [build]
+    allOf:
+      - if:
+          required: [netboot]
+          properties:
+            netboot:
+              required: [protocols]
+              properties:
+                protocols: {const: [http]}
+        then:
+          required: [firmware]
+      - if:
+          required: [ports]
+          properties:
+            ports: {minItems: 1}
+        then:
+          required: [enable_host_egress]
+          properties:
+            enable_host_egress: {const: true}
+      - if:
+          required: [wait_ready]
+          properties:
+            wait_ready: {const: true}
+        then:
+          properties:
+            probes:
+              properties:
+                readiness:
+                  not: {const: disabled}
+
+  tpm:
+    title: Trusted Platform Module
+    description: >-
+      Persistent software TPM 2.0. An empty mapping attaches it; metadata is optional
+      and does not configure the TPM. State survives guest reboots, machine stop/start,
+      and daemon restarts. Destroying or recreating the machine destroys its TPM identity.
+    $comment: >-
+      Check host TPM-emulation dependencies before applying. Metadata-only edits must
+      not restart the machine or reset TPM state; a mapping containing only metadata
+      still attaches a TPM.
+    type: object
+    additionalProperties: false
+    properties:
+      x-metadata:
+        description: User-defined TPM notes with no effect on its configuration or identity.
+        $ref: 'shared.yaml#/$defs/metadata'
+    examples:
+      - {}
+      - x-metadata: {_purpose: guest-attestation}
+
+  netboot:
+    title: Network boot
+    description: >-
+      Enabled UEFI network-boot protocols, not boot priority. HTTP-only disables PXE
+      and requires an explicit firmware path or image. Selecting both protocols
+      leaves firmware behavior unchanged and does not require a firmware declaration.
+    $comment: >-
+      HTTP-only needs EDK2 firmware built with HTTP boot support; a firmware declaration
+      alone cannot establish that capability. Firmware controls boot order. Reordering
+      the protocol set must not cause machine recreation.
+    type: object
+    additionalProperties: false
+    required: [protocols]
+    properties:
+      protocols:
+        description: >-
+          Set containing http, or pxe and http in either order. Duplicates and PXE-only
+          selection are not supported because HTTP boot cannot be disabled at runtime.
+        type: array
+        minItems: 1
+        maxItems: 2
+        uniqueItems: true
+        items:
+          description: One enabled UEFI network-boot protocol.
+          type: string
+          enum: [pxe, http]
+        contains: {const: http}
+        examples: [[http], [pxe, http], [http, pxe]]
+      x-metadata:
+        description: User-defined network-boot notes; metadata does not select protocols.
+        $ref: 'shared.yaml#/$defs/metadata'
+    examples:
+      - protocols: [http]
+      - protocols: [pxe, http]
+
+  vmBuild:
+    description: VM image build recipe; build context and input validity are checked without confusing them with device package builds.
+    type: object
+    additionalProperties: false
+    required: [context]
+    properties:
+      context:
+        description: Required nonblank build directory relative to the manifest, containing Image.pkr.hcl and all its host-side inputs.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+        examples: [./app-image]
+      args:
+        description: Literal Packer build variables, not Dockerfile arguments or a confidential-value channel.
+        type: object
+        propertyNames:
+          description: Packer variable name; vm_ names are reserved by vmctl.
+          type: string
+          pattern: '^[A-Za-z_][A-Za-z0-9_]*(?![\s\S])'
+          not: {pattern: '^vm_'}
+        additionalProperties:
+          description: Literal Packer variable string, including an empty string when intended.
+          type: string
+      x-metadata:
+        description: Notes about the build; metadata itself does not alter build-cache identity.
+        $ref: 'shared.yaml#/$defs/metadata'
+
+  environment:
+    description: >-
+      Guest variable names mapped to literal strings or explicit host environment
+      references. Dictionary entries are variables; notes about the whole dictionary
+      or literal entries belong in the machine's metadata.
+    $comment: >-
+      vm stack validate and vm stack config preserve references without looking up
+      host values. vm stack up resolves imports from the invoking client's environment
+      before builds or stack-state mutation. A missing variable fails with the machine,
+      guest variable, and expected host variable identified; an empty-but-set variable
+      is valid. Validate resolved values for NUL/CR and encoded-size limits before
+      applying, while retaining platform control of managed SSH configuration. Normalized
+      YAML preserves references rather than substituting resolved values. Import metadata
+      is descriptive and is not sent as guest environment data.
+    type: object
+    maxProperties: 256
+    propertyNames:
+      description: Guest environment variable name; managed VM_SSH_AUTHORIZED_KEY remains platform-controlled.
+      type: string
+      pattern: '^[A-Za-z_][A-Za-z0-9_]*(?![\s\S])'
+    additionalProperties:
+      description: A literal guest value or an explicit host environment import.
+      oneOf:
+        - description: Literal string, including empty strings and LF; NUL and CR are forbidden. No interpolation or host lookup.
+          type: string
+          pattern: '^[^\u0000\r]*(?![\s\S])'
+        - $ref: '#/$defs/environmentImport'
+    examples:
+      - _MODE: demo
+        _EMPTY: ''
+        _LITERAL: '${NOT_INTERPOLATED}'
+        _REGION:
+          value_from:
+            env: LAB_REGION
+
+  environmentImport:
+    title: Host environment import
+    description: >-
+      Explicit source for one guest environment value. A literal value uses the
+      string form instead; the import object requires value_from.
+    type: object
+    additionalProperties: false
+    required: [value_from]
+    properties:
+      value_from:
+        description: Source resolved by vm stack up; validation and normalized output preserve the reference.
+        $ref: '#/$defs/environmentSource'
+      x-metadata:
+        description: User-defined notes about this guest variable import, with no effect on its value.
+        $ref: 'shared.yaml#/$defs/metadata'
+    examples:
+      - value_from:
+          env: LAB_REGION
+
+  environmentSource:
+    title: Environment value source
+    description: >-
+      Source of an imported value. Only an explicit variable from the environment
+      supplied by the invoking client is supported.
+    type: object
+    additionalProperties: false
+    required: [env]
+    properties:
+      env:
+        description: >-
+          Nonblank host variable name, looked up exactly during vm stack up. The name
+          may differ from the guest variable. Missing variables fail before deployment;
+          variables set to an empty string are valid. Resolved values must satisfy
+          guest environment character and size limits.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+        examples: [LAB_REGION]
+      x-metadata:
+        description: User-defined notes about the source, preserved without lookup or interpolation.
+        $ref: 'shared.yaml#/$defs/metadata'
+    examples:
+      - env: LAB_REGION
+
+  publishedPort:
+    description: TCP publication from a loopback host port to a guest port; not a guest NIC or switch endpoint.
+    type: object
+    additionalProperties: false
+    required: [target, published]
+    properties:
+      target:
+        description: Guest TCP port, from 1 through 65535.
+        type: integer
+        minimum: 1
+        maximum: 65535
+        examples: [8080]
+      published:
+        description: Explicit host port as a decimal string from 1 through 65535; ranges and automatic allocation are not supported.
+        type: string
+        pattern: '^([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])(?![\s\S])'
+        examples: ['8080']
+      host_ip:
+        description: Host bind address; this draft only supports IPv4 loopback and defaults to it.
+        const: '127.0.0.1'
+        default: '127.0.0.1'
+      protocol:
+        description: Forwarding protocol; only TCP is supported in this draft.
+        const: tcp
+        default: tcp
+      x-metadata:
+        description: User-defined information about this publication.
+        $ref: 'shared.yaml#/$defs/metadata'
+
+  dependency:
+    description: Startup prerequisite referring to another VM in this stack; it does not imply application readiness.
+    $comment: >-
+      A started VM may not yet accept application requests. The dependent application
+      must retry connections; service_started does not wait for a readiness probe.
+    type: object
+    additionalProperties: false
+    required: [condition]
+    properties:
+      condition:
+        description: Wait for the dependency VM to start; only service_started is supported as a dependency condition.
+        const: service_started
+      x-metadata:
+        description: User-defined information about this dependency edge.
+        $ref: 'shared.yaml#/$defs/metadata'
+
+  firmwareImage:
+    description: OCI boot firmware package; resolve guest architecture and digest outside schema validation.
+    type: object
+    additionalProperties: false
+    required: [image]
+    properties:
+      image:
+        description: Firmware package reference; an effective change may require VM recreation.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+      x-metadata:
+        description: User-defined information about this firmware selection.
+        $ref: 'shared.yaml#/$defs/metadata'
+
+  smbios:
+    description: SMBIOS system and baseboard strings; at least one operational value must be nonempty.
+    type: object
+    additionalProperties: false
+    properties:
+      manufacturer:
+        description: System and baseboard manufacturer; commas and newlines are forbidden.
+        $ref: 'shared.yaml#/$defs/smbiosString'
+      product:
+        description: System and baseboard product name; commas and newlines are forbidden.
+        $ref: 'shared.yaml#/$defs/smbiosString'
+      serial:
+        description: System and baseboard serial identifier; commas and newlines are forbidden.
+        $ref: 'shared.yaml#/$defs/smbiosString'
+      x-metadata:
+        description: User-defined SMBIOS notes; metadata alone does not provide a guest identity.
+        $ref: 'shared.yaml#/$defs/metadata'
+    anyOf:
+      - required: [manufacturer]
+        properties:
+          manufacturer:
+            description: A nonempty manufacturer satisfies the SMBIOS identity requirement.
+            minLength: 1
+      - required: [product]
+        properties:
+          product:
+            description: A nonempty product satisfies the SMBIOS identity requirement.
+            minLength: 1
+      - required: [serial]
+        properties:
+          serial:
+            description: A nonempty serial satisfies the SMBIOS identity requirement.
+            minLength: 1

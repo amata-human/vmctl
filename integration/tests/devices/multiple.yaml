@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.5"
+name: integration-multiple-devices
+devices:
+  first:
+    build: ../../../devices/simple
+  second:
+    build: ../../../devices/simple
+vms:
+  multiple-host:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpus: 1
+    memory_mib: 1024
+    allow_egress: true
+    wait_ready: true
+    env:
+      VM_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    devices:
+      first:
+        source: first
+        port: left
+      second:
+        source: second
+        port: left
+        pci_address: "0000:20:05.0"
+  multiple-first:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpus: 1
+    memory_mib: 1024
+    allow_egress: true
+    wait_ready: true
+    env:
+      VM_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    devices:
+      first:
+        source: first
+        port: right
+  multiple-second:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpus: 1
+    memory_mib: 1024
+    allow_egress: true
+    wait_ready: true
+    env:
+      VM_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    devices:
+      second:
+        source: second
+        port: right

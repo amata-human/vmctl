@@ -1,0 +1,186 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: L0 functional acceptance
+
+on:
+  workflow_call:
+    inputs:
+      source_revision:
+        description: Source revision whose library root was published.
+        required: true
+        type: string
+      library_manifest_digest:
+        description: Immutable OCI manifest digest for the published AMD64 library root.
+        required: true
+        type: string
+    secrets:
+      NGC_CLI_API_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      source_revision:
+        description: Source revision whose library root was published.
+        required: true
+        type: string
+      library_manifest_digest:
+        description: Immutable OCI manifest digest for the published AMD64 library root.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: l0-functional-acceptance-${{ inputs.source_revision }}
+  cancel-in-progress: false
+
+jobs:
+  l0-acceptance:
+    name: L0 acceptance (${{ matrix.test }})${{ matrix.require_kvm && ' [requires KVM]' || '' }}
+    runs-on:
+      group: nv-cpu-general
+      labels: linux-amd64-cpu16
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - test: project-config
+            require_kvm: false
+          - test: simple-pxe
+            require_kvm: false
+          - test: command-pxe
+            require_kvm: false
+          - test: oci-registry
+            require_kvm: false
+          - test: registry-transfer
+            require_kvm: false
+          - test: power-control
+            require_kvm: false
+          - test: dynamic-network-attachments
+            require_kvm: false
+          - test: network-export
+            require_kvm: false
+          - test: stack-network-link
+            require_kvm: true
+          - test: network-pairing
+            require_kvm: true
+          - test: devices
+            require_kvm: true
+    env:
+      NVCR_REPOSITORY: ${{ vars.NVCR_REPOSITORY }}
+      NVCR_USERNAME: $oauthtoken
+      VM_INTEGRATION_LIBRARY_ROOT_DIGEST: ${{ inputs.library_manifest_digest }}
+      VM_INTEGRATION_REQUIRE_KVM: ${{ matrix.require_kvm }}
+      VM_INTEGRATION_TESTS: ${{ matrix.test }}
+      VM_INTEGRATION_RUN_ID: github-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.test }}
+      VM_INTEGRATION_SOURCE_REVISION: ${{ inputs.source_revision }}
+    steps:
+      - name: Check out source revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_revision }}
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/builder/go.sum
+
+      - name: Install just
+        env:
+          INSTALL_DIR: ${{ runner.temp }}/vm-tools/bin
+        run: ./install_just.sh
+
+      - name: Prepare VM environment
+        uses: ./.github/actions/prep-environment
+
+      - name: Install native PCI runtime through host setup
+        if: matrix.test == 'devices'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo env "PATH=$PATH" vm host setup --apply --native-devices --user-id "$(id -u)"
+          # Reapplication verifies and reuses the completed build.
+          sudo env "PATH=$PATH" vm host setup --apply --native-devices --skip-deps --user-id "$(id -u)"
+
+      - name: Isolate Docker credentials
+        run: printf 'DOCKER_CONFIG=%s/vm-docker\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Validate registry configuration
+        env:
+          NGC_CLI_API_KEY: ${{ secrets.NGC_CLI_API_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "$NVCR_REPOSITORY" ]] || { printf 'Missing GitHub Actions variable NVCR_REPOSITORY.\n' >&2; exit 1; }
+          [[ "$VM_INTEGRATION_LIBRARY_ROOT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { printf 'Invalid AMD64 library root manifest digest: %s\n' "$VM_INTEGRATION_LIBRARY_ROOT_DIGEST" >&2; exit 1; }
+          [[ -n "$NGC_CLI_API_KEY" ]] || { printf 'Missing GitHub Actions secret NGC_CLI_API_KEY.\n' >&2; exit 1; }
+
+      - name: Log in to NVCR
+        env:
+          NGC_CLI_API_KEY: ${{ secrets.NGC_CLI_API_KEY }}
+        run: |
+          install -d -m 0700 "$DOCKER_CONFIG"
+          printf '%s' "$NGC_CLI_API_KEY" | docker login nvcr.io --username "$NVCR_USERNAME" --password-stdin
+
+      - name: Validate L0 host prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(uname -m)" != x86_64 ]]; then
+            printf 'L0 acceptance requires x86_64; observed %s.\n' "$(uname -m)" >&2
+            exit 1
+          fi
+          for device in /dev/vhost-vsock /dev/net/tun; do
+            if [[ ! -c "$device" ]]; then
+              printf 'L0 acceptance requires character device %s.\n' "$device" >&2
+              exit 1
+            fi
+          done
+          if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
+            printf 'L0 acceptance will use KVM acceleration.\n'
+          else
+            printf 'L0 acceptance will use QEMU TCG.\n'
+          fi
+
+      - name: Run direct-host functional acceptance
+        id: acceptance
+        run: just test-acceptance "${{ matrix.test }}"
+
+      - name: Retain L0 result manifests
+        if: always() && steps.acceptance.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: l0-results-${{ matrix.test }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: integration/.work/${{ env.VM_INTEGRATION_RUN_ID }}/results
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Log out of NVCR
+        if: always()
+        run: docker logout nvcr.io || true
+
+      - name: Remove per-run state
+        if: always()
+        run: |
+          set -euo pipefail
+          run_root="$GITHUB_WORKSPACE/integration/.work/$VM_INTEGRATION_RUN_ID"
+          state_root="$GITHUB_WORKSPACE/integration/.state/$VM_INTEGRATION_RUN_ID"
+          case "$run_root" in
+            "$GITHUB_WORKSPACE"/integration/.work/github-*) sudo rm -rf -- "$run_root" ;;
+            *) printf 'Refusing unsafe run-root cleanup: %s\n' "$run_root" >&2; exit 1 ;;
+          esac
+          case "$state_root" in
+            "$GITHUB_WORKSPACE"/integration/.state/github-*) sudo rm -rf -- "$state_root" ;;
+            *) printf 'Refusing unsafe state-root cleanup: %s\n' "$state_root" >&2; exit 1 ;;
+          esac
+          case "${DOCKER_CONFIG:-}" in
+            "$RUNNER_TEMP"/*) rm -rf -- "$DOCKER_CONFIG" ;;
+            "") ;;
+            *) printf 'Refusing unsafe Docker-config cleanup: %s\n' "$DOCKER_CONFIG" >&2; exit 1 ;;
+          esac

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: library-vmctl-dev-host-ready
+
+vms:
+  vmctl-dev:
+    image: library/vmctl-dev-amd64:latest
+    accelerator: kvm
+    cpu_model: host
+    cpus: 8
+    memory_mib: 8192
+    allow_egress: true
+    wait_ready: true
+    ready_timeout: 10m

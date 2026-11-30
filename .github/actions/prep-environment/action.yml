@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Prepare VM environment
+description: Build the VM CLI, install host dependencies, and configure access required by VM workflows.
+
+runs:
+  using: composite
+  steps:
+    - name: Install VM CLI
+      shell: bash
+      env:
+        GOBIN: ${{ runner.temp }}/vm-tools/bin
+      run: |
+        just install-vm
+        printf '%s\n' "$GOBIN" >> "$GITHUB_PATH"
+        printf 'GOBIN=%s\n' "$GOBIN" >> "$GITHUB_ENV"
+
+    - name: Prepare disposable VM host
+      shell: bash
+      run: just ci-prepare-vm-host

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="450" viewBox="0 0 900 450" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+  <!-- SPDX-License-Identifier: MIT -->
+  <title id="title">Vmctl images: add service software to an image</title>
+  <desc id="desc">An operating-system image is a root image with no parent. A web service image and a DHCP service image each add their own software layer on top of that root.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L8 5 L1 9" fill="none" stroke="#245fb2" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Inter, 'Segoe UI', Arial, sans-serif; fill: #183047; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .label { font-size: 22px; font-weight: 600; }
+    .detail { font-size: 20px; }
+    .muted { fill: #536982; }
+    .white { fill: #fff; }
+    .inheritance { fill: none; stroke: #245fb2; stroke-width: 2; marker-end: url(#arrow); }
+  </style>
+  <rect width="900" height="450" rx="16" fill="#f3f6fa"/>
+  <text x="32" y="42" class="heading">Add service software to an image</text>
+
+  <rect x="250" y="70" width="400" height="94" rx="10" fill="#fff" stroke="#245fb2" stroke-width="2"/>
+  <path d="M260 70 H640 Q650 70 650 80 V114 H250 V80 Q250 70 260 70Z" fill="#245fb2"/>
+  <text x="450" y="100" text-anchor="middle" class="label white">Operating-system image</text>
+  <text x="450" y="145" text-anchor="middle" class="detail">Root image</text>
+
+  <path d="M450 164 V200 H230 V250" class="inheritance"/>
+  <path d="M450 200 H670 V250" class="inheritance"/>
+  <text x="450" y="232" text-anchor="middle" class="detail muted">Build a child by adding a layer</text>
+
+  <g id="web-image">
+  <rect x="40" y="254" width="380" height="136" rx="10" fill="#fff" stroke="#07868b" stroke-width="2"/>
+    <path d="M50 254 H410 Q420 254 420 264 V300 H40 V264 Q40 254 50 254Z" fill="#07868b"/>
+    <text x="230" y="285" text-anchor="middle" class="label white">Web service image</text>
+    <rect x="60" y="318" width="340" height="44" rx="6" fill="#e8f6f6" stroke="#07868b" stroke-width="1.5"/>
+    <text x="230" y="346" text-anchor="middle" class="detail">Adds web server software</text>
+  </g>
+
+  <g id="dhcp-image">
+  <rect x="480" y="254" width="380" height="136" rx="10" fill="#fff" stroke="#7b50b2" stroke-width="2"/>
+    <path d="M490 254 H850 Q860 254 860 264 V300 H480 V264 Q480 254 490 254Z" fill="#7b50b2"/>
+    <text x="670" y="285" text-anchor="middle" class="label white">DHCP service image</text>
+    <rect x="500" y="318" width="340" height="44" rx="6" fill="#f3edf9" stroke="#7b50b2" stroke-width="1.5"/>
+    <text x="670" y="346" text-anchor="middle" class="detail">Adds DHCP server software</text>
+  </g>
+
+</svg>

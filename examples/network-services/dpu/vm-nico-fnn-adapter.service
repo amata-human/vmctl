@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+[Unit]
+Description=Behavioral NVUE/HBN boundary for the real NICo DPU agent
+After=openvswitch-switch.service
+Requires=openvswitch-switch.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/vm/environment
+ExecStart=/usr/local/libexec/vm-nico-fnn-adapter
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Edit this source; schema/build.py generates the standalone schema.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  network:
+    title: Network declaration
+    description: >-
+      Owned Layer 2 network or external alias. Network membership does not configure
+      guest addresses or routing. Owned identity belongs to the stack; external
+      resources are looked up by exact name and are never created or deleted.
+      An external alias does not grant ownership of the host resource. External
+      disk and device aliases have no corresponding schema fields.
+    type: object
+    additionalProperties: false
+    properties:
+      name:
+        description: >-
+          Required exact host network name for an external alias. For owned
+          networks, a name override follows local naming rules and remains within
+          the stack scope. External names retain the host's naming rules.
+        $ref: 'shared.yaml#/$defs/nonblankString'
+      external:
+        description: Use an existing network; permits only name and metadata alongside this field.
+        type: boolean
+        default: false
+      bind:
+        description: >-
+          Connect an owned network to an existing host Ethernet interface.
+          Host state/ownership checks are required; changing this wiring may require recreation.
+        $ref: '#/$defs/networkLink'
+      options:
+        description: Owned-network forwarding options; forbidden for external aliases.
+        $ref: '#/$defs/networkOptions'
+      x-metadata:
+        description: Notes about this declaration; on an external alias they belong to this stack only.
+        $ref: 'shared.yaml#/$defs/metadata'
+    if:
+      required: [external]
+      properties:
+        external: {const: true}
+    then:
+      required: [name]
+      not:
+        anyOf:
+          - required: [bind]
+          - required: [options]
+    else:
+      properties:
+        name:
+          $ref: 'shared.yaml#/$defs/localName'
+    examples:
+      - {}
+      - external: true
+        name: shared-lan
+        x-metadata: {_owner: _lab_team}
+
+  networkLink:
+    description: Host Ethernet interface joined to an owned network.
+    type: object
+    additionalProperties: false
+    required: [interface]
+    properties:
+      interface:
+        description: Existing Linux Ethernet interface, 1–15 characters; availability and suitability are checked on the host.
+        type: string
+        minLength: 1
+        maxLength: 15
+        pattern: '^\S(?:.*\S)?(?![\s\S])'
+        examples: [eth1]
+      x-metadata:
+        description: User-defined information about this host link.
+        $ref: 'shared.yaml#/$defs/metadata'
+
+  networkOptions:
+    description: Forwarding settings for an owned network; changes may require recreation.
+    type: object
+    additionalProperties: false
+    properties:
+      forward-lldp:
+        description: Forward LLDP frames on the managed bridge and its managed host link.
+        type: boolean
+        default: false
+      x-metadata:
+        description: User-defined information about network options.
+        $ref: 'shared.yaml#/$defs/metadata'

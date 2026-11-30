@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+version: "0.3"
+name: freeze-kube
+networks:
+  freeze-lan:
+    mtu: 1500
+vms:
+  freeze-control:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpu_model: host
+    cpus: 2
+    memory_mib: 2048
+    tpm: {}
+    allow_egress: true
+    nics:
+      - network: freeze-lan
+    wait_ready: true
+  freeze-worker-a:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpu_model: host
+    cpus: 1
+    memory_mib: 1024
+    tpm: {}
+    allow_egress: true
+    nics:
+      - network: freeze-lan
+    wait_ready: true
+  freeze-worker-b:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpu_model: host
+    cpus: 1
+    memory_mib: 1024
+    tpm: {}
+    allow_egress: true
+    nics:
+      - network: freeze-lan
+    wait_ready: true

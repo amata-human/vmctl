@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+set -euo pipefail
+
+: "${CLEAN_INTEGRATION_VM_LOG:?CLEAN_INTEGRATION_VM_LOG is required}"
+
+if (( $# < 3 )) || [[ "$1" != --state-dir ]]; then
+  printf 'unexpected fake vm invocation: %s\n' "$*" >&2
+  exit 2
+fi
+
+state_directory=$2
+shift 2
+printf '%s | %s\n' "$state_directory" "$*" >>"$CLEAN_INTEGRATION_VM_LOG"
+
+case "$*" in
+  'ps -a -q')
+    printf 'machine-id\n'
+    ;;
+  'rm --force machine-id')
+    if [[ "${CLEAN_INTEGRATION_VM_FAIL_DESTROY:-}" == 1 ]]; then
+      printf 'injected machine cleanup failure\n' >&2
+      exit 17
+    fi
+    ;;
+  'image list -q')
+    printf 'image-id\nimage-id\n'
+    ;;
+  'image rm --force image-id')
+    ;;
+  'network pair list')
+    printf 'PAIR LOCAL-NETWORK REMOTE-NETWORK EXCHANGE RUNTIME LAST-HANDSHAKE ENDPOINT\n'
+    printf 'pair-pending local-a remote-a offer-pending absent never -\n'
+    printf 'pair-configured local-b remote-b configured ready never -\n'
+    ;;
+  'network pair cancel pair-pending'|'network pair remove pair-configured')
+    ;;
+  'network link list')
+    printf 'ID NETWORK INTERFACE BRIDGE STATE RUNTIME\n'
+    printf 'link-id network-a eth0 bridge-a ready ready\n'
+    ;;
+  'network link remove link-id')
+    ;;
+  'network list')
+    printf 'ID NAME BRIDGE MTU EXPORT RUNTIME HOST-IFACE MAC\n'
+    if [[ -e "$state_directory/.unexported" ]]; then
+      printf 'network-a net-a bridge-a 1500 - - - -\n'
+    else
+      printf 'network-a net-a bridge-a 1500 visible ready host-a mac-a\n'
+    fi
+    printf 'network-b net-b bridge-b 1500 - - - -\n'
+    ;;
+  'network unexport network-a')
+    touch "$state_directory/.unexported"
+    ;;
+  stack\ down\ --force\ --remove-orphans\ -f\ *)
+    ;;
+  'network destroy network-a'|'network destroy network-b')
+    ;;
+  *)
+    printf 'unexpected fake vm command: %s\n' "$*" >&2
+    exit 2
+    ;;
+esac

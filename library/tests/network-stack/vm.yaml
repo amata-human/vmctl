@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: library-network-stack
+
+vms:
+  nat:
+    image: library/nat-amd64:latest
+    env:
+      NAT_CIDR: {value: 10.88.0.0/24}
+    nics:
+      - network: default
+        mac: "02:00:00:88:00:01"
+    allow_egress: true
+    wait_ready: true
+
+  pxe:
+    image: library/pxe-amd64:latest
+    env:
+      PXE_CIDR: {value: 10.88.0.0/24}
+    nics:
+      - network: default
+        ip: 10.88.0.2/24
+        mac: "02:00:00:88:00:02"
+    wait_ready: true
+    depends_on: [nat]
+
+  dhcp:
+    image: library/dhcp-amd64:latest
+    env:
+      DHCP_CIDR: {value: 10.88.0.0/24}
+    nics:
+      - network: default
+        ip: 10.88.0.3/24
+        mac: "02:00:00:88:00:03"
+    wait_ready: true
+    depends_on: [pxe]
+
+  client:
+    image: library/ubuntu-26.04-amd64:latest
+    nics:
+      - network: default
+        mac: "02:00:00:88:00:10"
+    wait_ready: true
+    depends_on: [dhcp]

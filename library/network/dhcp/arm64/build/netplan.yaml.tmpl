@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+network:
+  version: 2
+  ethernets:
+    internal:
+      match:
+        name: "{{DHCP_INTERFACE}}"
+      dhcp4: false
+      dhcp6: false
+      addresses:
+        - "{{DHCP_ADDRESS}}"
+      routes:
+        - to: default
+          via: "{{DHCP_ROUTER}}"
+      nameservers:
+        addresses:
+          - "{{DHCP_UPSTREAM_DNS_SERVER}}"
+      optional: true

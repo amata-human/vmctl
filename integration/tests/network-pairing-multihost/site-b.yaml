@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: integration-network-pairing-multihost-b
+
+networks:
+  fabric:
+    mtu: 1300
+
+vms:
+  node-b:
+    image: integration/network-pairing-multihost/node
+    nics:
+      - network: fabric
+        mac: "02:00:00:94:00:02"
+    env:
+      VM_INTEGRATION_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+      ENDPOINT_MAC: {value: "02:00:00:94:00:02"}
+      ENDPOINT_ADDRESS: {value: "10.94.0.2/24"}
+      ENDPOINT_MTU: {value: "1300"}
+    wait_ready: true
+    ready_timeout: 10m

@@ -1,0 +1,42 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* A documentation-first layout, following Newton's persistent global navigation. */
+.bd-page-width { max-width: 100%; }
+.bd-sidebar-primary { width: 22.5rem; flex-basis: 22.5rem; }
+.bd-main .bd-content .bd-article-container { max-width: 52rem; }
+.bd-sidebar-secondary { width: 16rem; flex-basis: 16rem; }
+.bd-article h2, .bd-article h3 { margin-top: 1em; margin-bottom: .5em; }
+.bd-links .caption { margin-top: 1.65rem; margin-bottom: .35rem; }
+.bd-links .caption:first-child { margin-top: 0; }
+.bd-links .nav > li > a { padding-top: .4rem; padding-bottom: .4rem; }
+.vmctl-nav-group > span { display: block; padding: .4rem .6rem; font-weight: 600; }
+.vmctl-nav-group > ul { padding-left: .8rem; }
+.vmctl-navbar { flex-direction: row; gap: .25rem; flex-wrap: wrap; }
+.navbar-brand img { width: 64px; height: 48px; object-fit: contain; }
+html[data-theme="dark"] .navbar-brand img { filter: invert(1); }
+.vmctl-overview { width: 100%; margin: .25rem 0 1.5rem; }
+.bd-sidebar-primary .sidebar-header-items__center { display: none; }
+@media (min-width: 960px) {
+  .bd-header .navbar-header-items { gap: .75rem; }
+}
+@media (max-width: 1199px) and (min-width: 960px) {
+  .bd-sidebar-primary { width: 18rem; flex-basis: 18rem; }
+}
+@media (max-width: 959px) {
+  .bd-sidebar-primary { width: min(22.5rem, 90vw); }
+  .navbar-brand .logo__title { font-size: 1.05rem; }
+}
+@media (max-width: 575px) {
+  .navbar-brand .logo__title { display: none; }
+}
+
+.vmctl-navbar .nav-link.active { border-bottom: 3px solid var(--pst-color-primary); color: var(--pst-color-primary); }
+.bd-article .mermaid { text-align: center; margin: 1.5rem 0; }
+.bd-article .mermaid svg { max-width: 100%; height: auto; }
+
+/* Indent prose while keeping the opening tagline and structured content aligned. */
+.bd-article section > p { text-indent: 1.25em; }
+.bd-article h1 + p { text-indent: 0; }

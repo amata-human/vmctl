@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1060" viewBox="0 0 960 1060" role="img" aria-labelledby="title desc">
+<title id="title">mlx5 · What works today</title>
+<desc id="desc">Status from the September 29 handoff and current implementation. Recorded validations, not a new live test. Working Linux Ethernet and software OVS paths; incomplete DEVX, multiport and hardware offload. Gigabit performance confirmed by the user.</desc>
+<!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+<!-- SPDX-License-Identifier: MIT -->
+<style>text{font-family:Inter,Segoe UI,Arial,sans-serif;fill:#203d49}</style>
+<rect width="960" height="1060" fill="white"/>
+<rect x="60" y="49" width="5" height="40" rx="2" fill="#76b900" stroke="none"/>
+<text x="83" y="80" font-size="34" font-weight="650" style="fill:#203d49">mlx5 · What works today</text>
+<text x="60" y="119" font-size="20" font-weight="400" style="fill:#59717c">Recorded validation + implementation review · 29 September 2026</text>
+<rect x="60" y="158" width="840" height="52" rx="10" fill="#eff7f1" stroke="none"/>
+<circle cx="87" cy="184" r="13" fill="#39824f"/>
+<path d="M80 184 l5 5 l9 -10" fill="none" stroke="white" stroke-width="2.5"/>
+<text x="112" y="192" font-size="25" font-weight="650" style="fill:#39824f">What works</text>
+<text x="80" y="245" font-size="15" font-weight="650" style="fill:#59717c">AREA</text>
+<text x="680" y="245" font-size="15" font-weight="650" style="fill:#59717c">STATUS</text>
+<rect x="60" y="262" width="840" height="60" rx="6" fill="#f6f8f9" stroke="none"/>
+<text x="80" y="300" font-size="22" font-weight="600" style="fill:#203d49">PCI + Linux driver</text>
+<text x="680" y="300" font-size="20" font-weight="600" style="fill:#39824f">Working</text>
+<rect x="60" y="323" width="840" height="60" rx="6" fill="#ffffff" stroke="none"/>
+<text x="80" y="361" font-size="22" font-weight="600" style="fill:#203d49">PF / VF / SF networking</text>
+<text x="680" y="361" font-size="20" font-weight="600" style="fill:#39824f">Working</text>
+<rect x="60" y="384" width="840" height="60" rx="6" fill="#f6f8f9" stroke="none"/>
+<text x="80" y="422" font-size="22" font-weight="600" style="fill:#203d49">Software OVS</text>
+<text x="680" y="422" font-size="20" font-weight="600" style="fill:#39824f">Working</text>
+<rect x="60" y="445" width="840" height="60" rx="6" fill="#ffffff" stroke="none"/>
+<text x="80" y="483" font-size="22" font-weight="600" style="fill:#203d49">Supported MFT commands</text>
+<text x="680" y="483" font-size="20" font-weight="600" style="fill:#39824f">Working</text>
+<rect x="60" y="506" width="840" height="60" rx="6" fill="#f6f8f9" stroke="none"/>
+<text x="80" y="544" font-size="22" font-weight="600" style="fill:#203d49">DEVX foundations</text>
+<text x="680" y="544" font-size="20" font-weight="600" style="fill:#39824f">Working</text>
+<rect x="60" y="567" width="840" height="60" rx="6" fill="#ffffff" stroke="none"/>
+<text x="80" y="605" font-size="22" font-weight="600" style="fill:#203d49">Gigabit performance</text>
+<text x="680" y="605" font-size="20" font-weight="600" style="fill:#39824f">Working</text>
+<rect x="60" y="666" width="840" height="52" rx="10" fill="#fff5e9" stroke="none"/>
+<circle cx="87" cy="692" r="13" fill="#b87526"/>
+<text x="83" y="699" font-size="20" font-weight="700" style="fill:white">!</text>
+<text x="112" y="700" font-size="25" font-weight="650" style="fill:#b87526">What doesn’t work yet / incomplete</text>
+<text x="80" y="753" font-size="15" font-weight="650" style="fill:#59717c">AREA</text>
+<text x="680" y="753" font-size="15" font-weight="650" style="fill:#59717c">STATUS</text>
+<rect x="60" y="770" width="840" height="60" rx="6" fill="#f6f8f9" stroke="none"/>
+<text x="80" y="808" font-size="22" font-weight="600" style="fill:#203d49">MFT + privilege controls</text>
+<text x="680" y="808" font-size="20" font-weight="600" style="fill:#a0641d">Partial</text>
+<rect x="60" y="831" width="840" height="60" rx="6" fill="#ffffff" stroke="none"/>
+<text x="80" y="869" font-size="22" font-weight="600" style="fill:#203d49">DOCA / DPDK queues</text>
+<text x="680" y="869" font-size="20" font-weight="600" style="fill:#af4946">Blocked</text>
+<rect x="60" y="892" width="840" height="60" rx="6" fill="#f6f8f9" stroke="none"/>
+<text x="80" y="930" font-size="22" font-weight="600" style="fill:#203d49">DPF multiport</text>
+<text x="680" y="930" font-size="20" font-weight="600" style="fill:#af4946">Missing</text>
+<rect x="60" y="953" width="840" height="60" rx="6" fill="#ffffff" stroke="none"/>
+<text x="80" y="991" font-size="22" font-weight="600" style="fill:#203d49">RDMA traffic</text>
+<text x="680" y="991" font-size="20" font-weight="600" style="fill:#af4946">Unsupported</text>
+</svg>

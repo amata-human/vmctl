@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+version: "1.0"
+name: _lab
+networks:
+  _lan: {}
+volumes:
+  _data:
+    size: 4GiB
+machines:
+  _worker:
+    image: demo/worker:latest
+    tpm: {}
+    firmware: ./firmware.fd
+    netboot:
+      protocols: [http]
+    nics:
+      _primary:
+        network: _lan
+      _secondary:
+        network: _lan
+    volumes:
+      _data_disk:
+        source: _data
+    environment:
+      MODE: testing
+      LITERAL: '${UNEXPANDED}'
+      REGION:
+        value_from:
+          env: VMCTL_TEST_UNSET_REGION
+          x-metadata: {name: 42}
+    x-metadata:
+      arbitrary: {name: 42, env: [null, true, 3.5], '<<': literal}

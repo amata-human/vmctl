@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: integration-network-pairing-b
+
+networks:
+  fabric:
+    mtu: 1300
+  isolated:
+    mtu: 1300
+
+vms:
+  site-b-node:
+    image: integration/network-pairing/node
+    nics:
+      - network: fabric
+        mac: "02:00:00:88:00:02"
+    env:
+      ENDPOINT_MAC: {value: "02:00:00:88:00:02"}
+      ENDPOINT_ADDRESS: {value: "10.88.0.2/24"}
+      ENDPOINT_MTU: {value: "1300"}
+    wait_ready: true
+  isolated-node:
+    image: integration/network-pairing/node
+    nics:
+      - network: isolated
+        mac: "02:00:00:88:00:03"
+    env:
+      ENDPOINT_MAC: {value: "02:00:00:88:00:03"}
+      ENDPOINT_ADDRESS: {value: "10.88.0.3/24"}
+      ENDPOINT_MTU: {value: "1300"}
+    wait_ready: true

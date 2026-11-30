@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: integration-oci-registry
+
+vms:
+  registry:
+    image: library/ubuntu-26.04-amd64:latest
+    cpus: 2
+    memory_mib: 2048
+    allow_egress: true
+    publish:
+      - host_port: 55093
+        guest_port: 5000
+        protocol: tcp
+    env:
+      VM_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    wait_ready: true
+    ready_timeout: 10m

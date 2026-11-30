@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.2"
+name: simple-pxe
+
+vms:
+  nat-gateway:
+    image:
+      tag: library/nat-amd64:latest
+      build:
+        path: ../../library/network/nat/build
+    env:
+      NAT_CIDR: {value: 10.77.0.0/24}
+    nics:
+      - network: default
+    allow_egress: true
+    wait_ready: true
+  pxe-server:
+    image:
+      tag: library/pxe-amd64:latest
+      build:
+        path: ../../library/network/pxe/build
+    env:
+      PXE_CIDR: {value: 10.77.0.0/24}
+    nics:
+      - network: default
+        ip: 10.77.0.2/24
+    wait_ready: true
+    depends_on: [nat-gateway]
+  dhcp-server:
+    image:
+      tag: library/dhcp-amd64:latest
+      build:
+        path: ../../library/network/dhcp/build
+    env:
+      DHCP_CIDR: {value: 10.77.0.0/24}
+    nics:
+      - network: default
+        ip: 10.77.0.3/24
+    wait_ready: true
+    probes:
+      readiness:
+        provider: cloud-init
+        success_marker: VM-GUEST-ENV/1 READY
+        failure_marker: VM-GUEST-ENV/1 ERROR
+    depends_on: [pxe-server]
+  workload:
+    image:
+      build:
+        path: workload
+    nics:
+      - network: default
+    wait_ready: true
+    depends_on: [dhcp-server]

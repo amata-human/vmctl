@@ -1,0 +1,185 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.2"
+
+images:
+  ubuntu-24.04-arm64:
+    source: roots/ubuntu-24.04-arm64/build
+    test: roots/ubuntu-24.04-arm64/boots
+  ubuntu-26.04-amd64:
+    source: roots/ubuntu-26.04-amd64/build
+    test: roots/ubuntu-26.04-amd64/boots
+  ubuntu-26.04-arm64:
+    source: roots/ubuntu-26.04-arm64/build
+    test: roots/ubuntu-26.04-arm64/boots
+  vmctl-dev-amd64:
+    source: agents/vmctl/build
+    parent: ubuntu-26.04-amd64
+    test: agents/vmctl/host-ready
+  vmctl-dev-arm64:
+    source: agents/vmctl/arm64/build
+    parent: ubuntu-26.04-arm64
+    test: agents/vmctl/arm64/host-ready
+  bmc-amd64:
+    source: bmc/build
+    parent: ubuntu-26.04-amd64
+    test: bmc/redfish-power
+  bmc-arm64:
+    source: bmc/arm64/build
+    parent: ubuntu-26.04-arm64
+    test: bmc/arm64/boots
+  dhcp-amd64:
+    source: network/dhcp/build
+    parent: ubuntu-26.04-amd64
+    test: network/dhcp/leases
+  dhcp-arm64:
+    source: network/dhcp/arm64/build
+    parent: ubuntu-26.04-arm64
+    test: network/dhcp/arm64/leases
+  nat-amd64:
+    source: network/nat/build
+    parent: ubuntu-26.04-amd64
+    test: network/nat/gateway
+  nat-arm64:
+    source: network/nat/arm64/build
+    parent: ubuntu-26.04-arm64
+    test: network/nat/arm64/gateway
+  tor-amd64:
+    source: network/tor/amd64/build
+    parent: ubuntu-26.04-amd64
+    test: network/tor/amd64/boots
+  tor-arm64:
+    source: network/tor/arm64/build
+    parent: ubuntu-26.04-arm64
+    test: network/tor/arm64/boots
+  pxe-amd64:
+    source: network/pxe/build
+    parent: ubuntu-26.04-amd64
+    test: network/pxe/services
+  pxe-arm64:
+    source: network/pxe/arm64/build
+    parent: ubuntu-26.04-arm64
+    test: network/pxe/arm64/services
+tests:
+  roots/ubuntu-24.04-arm64/boots:
+    source: roots/ubuntu-24.04-arm64/tests/boots
+    images: [ubuntu-24.04-arm64]
+  roots/ubuntu-26.04-amd64/boots:
+    source: roots/ubuntu-26.04-amd64/tests/boots
+    images: [ubuntu-26.04-amd64]
+  roots/ubuntu-26.04-arm64/boots:
+    source: roots/ubuntu-26.04-arm64/tests/boots
+    images: [ubuntu-26.04-arm64]
+  agents/vmctl/host-ready:
+    source: agents/vmctl/tests/host-ready
+    images: [vmctl-dev-amd64]
+  agents/vmctl/arm64/host-ready:
+    source: agents/vmctl/arm64/tests/host-ready
+    images: [vmctl-dev-arm64]
+  bmc/redfish-power:
+    source: bmc/tests/redfish-power
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+  bmc/companion-media:
+    source: bmc/tests/companion-media
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/media-container-recreation:
+    source: bmc/tests/media-container-recreation
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-query:
+    source: bmc/tests/power-operation-query
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-graceful-success:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-graceful-timeout:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-force-after-failure:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-unrelated-isolation:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-duplicate-coalescing:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-force-supersedes-graceful:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-forceoff-supersedes-graceful:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-graceful-coalesces-force:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-concurrent:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-daemon-recovery:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-client-disconnect:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-boot-once:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-authorization:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-history:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/power-operation-actual-state:
+    source: bmc/tests/power-operation-matrix
+    images: [ubuntu-26.04-amd64, bmc-amd64]
+    after_all: true
+  bmc/arm64/boots:
+    source: bmc/arm64/tests/boots
+    images: [ubuntu-26.04-arm64, bmc-arm64]
+  network/dhcp/leases:
+    source: network/dhcp/tests/leases
+    images: [ubuntu-26.04-amd64, dhcp-amd64]
+  network/dhcp/arm64/leases:
+    source: network/dhcp/arm64/tests/leases
+    images: [ubuntu-26.04-arm64, dhcp-arm64]
+  network/nat/gateway:
+    source: network/nat/tests/gateway
+    images: [nat-amd64]
+  network/nat/arm64/gateway:
+    source: network/nat/arm64/tests/gateway
+    images: [nat-arm64]
+  network/tor/amd64/boots:
+    source: network/tor/amd64/tests/boots
+    images: [tor-amd64]
+  network/tor/arm64/boots:
+    source: network/tor/arm64/tests/boots
+    images: [tor-arm64]
+  network/pxe/services:
+    source: network/pxe/tests/services
+    images: [pxe-amd64]
+  network/pxe/arm64/services:
+    source: network/pxe/arm64/tests/services
+    images: [pxe-arm64]
+  network-stack:
+    source: tests/network-stack
+    images: [ubuntu-26.04-amd64, dhcp-amd64, nat-amd64, pxe-amd64]
+    after_all: true

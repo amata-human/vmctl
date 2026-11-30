@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+# Edit this source; schema/build.py generates the standalone schema.
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  nonblankString:
+    description: A string containing at least one non-whitespace character.
+    type: string
+    pattern: '\S'
+
+  localName:
+    description: >-
+      User-provided stack, resource, or attachment name, or a reference to one.
+      Start with an ASCII letter, digit, or underscore; subsequent characters may
+      also include hyphens and dots. Schema words are not reserved in maps of
+      user-provided names. Metadata and external identifiers have their own rules.
+    type: string
+    pattern: '^[A-Za-z0-9_][A-Za-z0-9_.-]*(?![\s\S])'
+    examples: [_client, data-disk, rack.1, '9']
+
+  packagePortName:
+    description: >-
+      Port name advertised by a device package, not an invented network name.
+      Descriptor lookup and endpoint compatibility require semantic validation.
+    type: string
+    pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?![\s\S])'
+    examples: [swp1, pci0]
+
+  metadata:
+    title: User metadata
+    description: >-
+      Optional literal user data. Keys and nested values have no vmctl execution
+      meaning. Preserve them in normalized output and state; changes
+      alone must not alter identity, placement, build cache, or restart or recreation
+      behavior. Notes about scalar values or collections belong on their owning
+      configuration object's metadata, not among user-provided collection entries.
+      No implicit inheritance or environment interpolation. Omission means empty.
+    type: object
+    propertyNames:
+      description: Arbitrary user-provided metadata key.
+      type: string
+    additionalProperties:
+      description: Arbitrary JSON-compatible metadata value, preserved without interpretation.
+      $ref: '#/$defs/jsonValue'
+    default: {}
+    examples:
+      - _owner: _lab_team
+        _tags: [demo, frontend]
+        _tracking: {ticket: null, priority: 2, enabled: true}
+
+  jsonValue:
+    description: >-
+      A JSON value: null, boolean, finite number, string, array, or object with
+      string keys. The YAML loader must reject values outside the JSON data model.
+    type: [object, array, string, number, boolean, 'null']
+    propertyNames:
+      description: Arbitrary string key in user metadata.
+      type: string
+    additionalProperties:
+      description: Nested user metadata value.
+      $ref: '#/$defs/jsonValue'
+    items:
+      description: User metadata array element; array order is preserved as data.
+      $ref: '#/$defs/jsonValue'
+
+  positiveDuration:
+    description: >-
+      Positive Go-style duration such as 500ms, 2s, or 1m30s. Syntax and a nonzero
+      component are checked here; overflow and contextual limits require a duration parser.
+    type: string
+    pattern: '^(?=.*[1-9])([0-9]+(\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h)(([0-9]+(\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))*(?![\s\S])'
+    examples: [500ms, 2s, 1m30s]
+
+  smbiosString:
+    description: Literal SMBIOS string without comma, CR, LF, or NUL; empty means no override for this field.
+    type: string
+    pattern: '^[^,\r\n\u0000]*(?![\s\S])'

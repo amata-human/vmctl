@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+# Include individual reviewers to reduce team-wide review notification spam when the
+# team's "Only notify requested team members" setting is enabled and GitHub
+# also requests an individual team member's review.
+* @acwrenn-nv @jshrake-nvidia @ggallagher-nv @NVIDIA/devtech-ep

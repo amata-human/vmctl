@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="590" viewBox="0 0 900 590" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+  <!-- SPDX-License-Identifier: MIT -->
+  <title id="title">Vmctl VMs: a shared image and independent writable disks</title>
+  <desc id="desc">VM 1 and VM 2 start from one reusable image. Each VM has its own CPU, memory, guest operating system, and writable system disk. Guest writes do not change the image or the other VM. A named volume is attached as an additional disk to VM 2 and survives VM removal.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L8 5 L1 9" fill="none" stroke="#245fb2" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Inter, 'Segoe UI', Arial, sans-serif; fill: #183047; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .label { font-size: 22px; font-weight: 600; }
+    .detail { font-size: 20px; }
+    .muted { fill: #536982; }
+    .white { fill: #fff; }
+    .image-link { fill: none; stroke: #245fb2; stroke-width: 2; marker-end: url(#arrow); }
+  </style>
+  <rect width="900" height="590" rx="16" fill="#f3f6fa"/>
+  <text x="32" y="42" class="heading">One image, independent machines</text>
+
+  <rect x="270" y="66" width="360" height="94" rx="10" fill="#fff" stroke="#245fb2" stroke-width="2"/>
+  <path d="M280 66 H620 Q630 66 630 76 V110 H270 V76 Q270 66 280 66Z" fill="#245fb2"/>
+  <text x="450" y="96" text-anchor="middle" class="label white">Reusable image</text>
+  <text x="450" y="142" text-anchor="middle" class="detail">Unchanged by guest writes</text>
+
+  <path d="M450 160 V190 H230 V230" class="image-link"/>
+  <path d="M450 190 H670 V230" class="image-link"/>
+  <text x="450" y="219" text-anchor="middle" class="detail muted">Each VM starts from this image</text>
+
+  <g id="vm-1">
+    <rect x="40" y="234" width="380" height="204" rx="10" fill="#fff" stroke="#07868b" stroke-width="2"/>
+    <path d="M50 234 H410 Q420 234 420 244 V280 H40 V244 Q40 234 50 234Z" fill="#07868b"/>
+    <text x="230" y="265" text-anchor="middle" class="label white">VM 1</text>
+    <text x="230" y="315" text-anchor="middle" class="detail">Own CPU, memory, and guest OS</text>
+    <rect x="64" y="340" width="332" height="74" rx="8" fill="#f3edf9" stroke="#7b50b2" stroke-width="1.5"/>
+    <text x="230" y="369" text-anchor="middle" class="label">Writable system disk</text>
+    <text x="230" y="396" text-anchor="middle" class="detail">VM 1's changes</text>
+  </g>
+
+  <g id="vm-2">
+    <rect x="480" y="234" width="380" height="204" rx="10" fill="#fff" stroke="#07868b" stroke-width="2"/>
+    <path d="M490 234 H850 Q860 234 860 244 V280 H480 V244 Q480 234 490 234Z" fill="#07868b"/>
+    <text x="670" y="265" text-anchor="middle" class="label white">VM 2</text>
+    <text x="670" y="315" text-anchor="middle" class="detail">Own CPU, memory, and guest OS</text>
+    <rect x="504" y="340" width="332" height="74" rx="8" fill="#f3edf9" stroke="#7b50b2" stroke-width="1.5"/>
+    <text x="670" y="369" text-anchor="middle" class="label">Writable system disk</text>
+    <text x="670" y="396" text-anchor="middle" class="detail">VM 2's changes</text>
+  </g>
+
+  <path d="M670 438 V500" fill="none" stroke="#7b50b2" stroke-width="2"/>
+  <text x="692" y="477" class="detail muted">Additional disk</text>
+  <rect x="480" y="500" width="380" height="66" rx="8" fill="#f3edf9" stroke="#7b50b2" stroke-width="1.5"/>
+  <text x="670" y="527" text-anchor="middle" class="label">Named volume</text>
+  <text x="670" y="553" text-anchor="middle" class="detail">Survives VM removal</text>
+  <text x="40" y="516" class="detail">Stop a VM: keep its system disk.</text>
+  <text x="40" y="548" class="detail">Remove a VM: delete its system disk.</text>
+</svg>

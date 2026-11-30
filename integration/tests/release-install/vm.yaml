@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: integration-release-install-l1
+
+vms:
+  candidate:
+    image: integration/l1-topology-host
+    cpus: 8
+    memory_mib: 8192
+    allow_egress: true
+    env:
+      VM_INTEGRATION_SSH_AUTHORIZED_KEY:
+        valueFrom:
+          env: VM_INTEGRATION_SSH_AUTHORIZED_KEY
+    wait_ready: true
+    ready_timeout: 10m

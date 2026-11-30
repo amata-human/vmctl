@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+[Unit]
+Description=Tower-controlled workload connectivity probe
+After=network.target
+
+[Service]
+EnvironmentFile=/etc/vm/environment
+ExecStart=/usr/local/libexec/vm-endpoint-probe
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+# Build library/ubuntu-26.04-amd64, then create and pair `pair` before stack up.
+version: "0.2"
+name: getting-started-ubuntu
+
+vms:
+  ubuntu:
+    image: library/ubuntu-26.04-amd64:latest
+    nics:
+      - network: pair
+    probes:
+      readiness:
+        provider: ssh
+        timeout: 30s
+        user: vm
+        command:
+          - sh
+          - -c
+          - "cloud-init status --wait >/dev/null && ip -4 -o address show scope global | grep -Fq ' inet 10.78.0.'"
+    wait_ready: true
+    ready_timeout: 10m

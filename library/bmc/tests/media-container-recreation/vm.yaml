@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.2"
+name: library-bmc-media-container-recreation
+
+vms:
+  target:
+    image: library/ubuntu-26.04-amd64:latest
+    wait_ready: true
+  bmc:
+    image:
+      tag: library-test/bmc-media-container-recreation
+      build:
+        path: fixture
+    power_target: target
+    wait_ready: true
+    depends_on: [target]

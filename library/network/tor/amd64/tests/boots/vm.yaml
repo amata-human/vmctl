@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+version: "0.1"
+name: library-tor-amd64-boots
+vms:
+  tor:
+    image: library/tor-amd64:latest
+    arch: x86_64
+    accelerator: kvm
+    cpu_model: host
+    wait_ready: true
+    ready_timeout: 5m

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: integration-power-control
+
+images:
+  integration/power-control/node:
+    build: images/node
+
+vms:
+  target:
+    image: integration/power-control/node
+    wait_ready: true
+  bmc:
+    image: integration/power-control/node
+    power_target: target
+    wait_ready: true
+  intruder:
+    image: integration/power-control/node
+    wait_ready: true
+    depends_on: [bmc]

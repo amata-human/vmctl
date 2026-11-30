@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="620" viewBox="0 0 900 620" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+  <!-- SPDX-License-Identifier: MIT -->
+  <title id="title">Vmctl QCOW backing chain from root to child</title>
+  <desc id="desc">Three immutable image layers appear in root-to-child order. The root system/base has no backing file. Its child applications/web is also the parent of applications/site. Arrows point upward from each child's backing file to its immediate parent. Each child stores its own changes; reads of unchanged blocks follow the chain toward the root.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L8 5 L1 9" fill="none" stroke="#245fb2" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Inter, 'Segoe UI', Arial, sans-serif; fill: #183047; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .label { font-size: 22px; font-weight: 600; }
+    .detail { font-size: 20px; }
+    .muted { fill: #536982; }
+    .white { fill: #fff; }
+    .backing { fill: none; stroke: #245fb2; stroke-width: 2; marker-end: url(#arrow); }
+  </style>
+  <rect width="900" height="620" rx="16" fill="#f3f6fa"/>
+  <text x="32" y="42" class="heading">QCOW layers in root-to-child order</text>
+
+  <g id="root">
+    <rect x="40" y="72" width="480" height="100" rx="10" fill="#fff" stroke="#245fb2" stroke-width="2"/>
+    <path d="M50 72 H510 Q520 72 520 82 V118 H40 V82 Q40 72 50 72Z" fill="#245fb2"/>
+    <text x="280" y="103" text-anchor="middle" class="label white">system/base</text>
+    <text x="280" y="151" text-anchor="middle" class="detail">disk.qcow2 · base disk</text>
+    <text x="560" y="109" class="label">Root image</text>
+    <text x="560" y="141" class="detail">No backing file</text>
+  </g>
+
+  <path d="M280 238 V176" class="backing"/>
+  <text x="310" y="211" class="detail muted">Backing file → parent</text>
+
+  <g id="web">
+    <rect x="40" y="238" width="480" height="100" rx="10" fill="#fff" stroke="#07868b" stroke-width="2"/>
+    <path d="M50 238 H510 Q520 238 520 248 V284 H40 V248 Q40 238 50 238Z" fill="#07868b"/>
+    <text x="280" y="269" text-anchor="middle" class="label white">applications/web</text>
+    <text x="280" y="317" text-anchor="middle" class="detail">disk.qcow2 · web-layer changes</text>
+    <text x="560" y="275" class="label">Child of system/base</text>
+    <text x="560" y="307" class="detail">Parent of applications/site</text>
+  </g>
+
+  <path d="M280 404 V342" class="backing"/>
+  <text x="310" y="377" class="detail muted">Backing file → parent</text>
+
+  <g id="site">
+    <rect x="40" y="404" width="480" height="100" rx="10" fill="#fff" stroke="#7b50b2" stroke-width="2"/>
+    <path d="M50 404 H510 Q520 404 520 414 V450 H40 V414 Q40 404 50 404Z" fill="#7b50b2"/>
+    <text x="280" y="435" text-anchor="middle" class="label white">applications/site</text>
+    <text x="280" y="483" text-anchor="middle" class="detail">disk.qcow2 · site-layer changes</text>
+    <text x="560" y="441" class="label">Child of applications/web</text>
+    <text x="560" y="473" class="detail">Selected top image</text>
+  </g>
+
+  <rect x="40" y="536" width="820" height="60" rx="8" fill="#e5edf6"/>
+  <text x="60" y="561" class="detail">Each child stores its own changes.</text>
+  <text x="60" y="585" class="detail">Reads of unchanged blocks follow the backing chain toward the root.</text>
+</svg>

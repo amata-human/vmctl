@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.4"
+name: stack-volume
+
+volumes:
+  data:
+    size: 4GiB
+
+vms:
+  node:
+    image:
+      tag: library/ubuntu-26.04-amd64:latest
+      build:
+        path: ../../library/roots/ubuntu-26.04-amd64/build
+    volumes:
+      - source: data
+        read_only: false

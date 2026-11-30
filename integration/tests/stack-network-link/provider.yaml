@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.3"
+name: integration-stack-network-link-provider
+
+networks:
+  admin-provider:
+    mtu: 1500
+    link:
+      interface: admin-source
+  fabric-provider:
+    mtu: 1500
+    link:
+      interface: fabric-source
+
+vms:
+  admin-dhcp:
+    image: library/dhcp-amd64:latest
+    env:
+      DHCP_CIDR: {value: 10.91.0.0/24}
+    nics:
+      - network: admin-provider
+        mac: "02:00:00:91:00:03"
+    wait_ready: true
+  fabric-dhcp:
+    image: library/dhcp-amd64:latest
+    env:
+      DHCP_CIDR: {value: 10.92.0.0/24}
+    nics:
+      - network: fabric-provider
+        mac: "02:00:00:92:00:03"
+    wait_ready: true

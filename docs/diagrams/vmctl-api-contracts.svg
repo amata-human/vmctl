@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1100" viewBox="0 0 1900 1100" role="img" aria-labelledby="title desc">
+<!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+<!-- SPDX-License-Identifier: MIT -->
+<title id="title">vmctl platform — eight API contracts</title>
+<desc id="desc">API contracts: 1 CLI and configuration; 2 state and migrations; 3 CLI–daemon and runtime protocols; 4 image and device artifact formats; 5 device SDK and ABI; 6 stack YAML; 7 image authoring API; 8 library layer contracts. Ubuntu is an example library layer. Device is drawn beside QEMU to expose its interface; the native model runs within QEMU.</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1 L8 5 L2 9" fill="none" stroke="#78909a" stroke-width="1.6"/></marker>
+<linearGradient id="human-agent" x1="0" y1="0" x2="1" y2="0"><stop offset="50%" stop-color="#c96b19"/><stop offset="50%" stop-color="#2876b7"/></linearGradient>
+<linearGradient id="human-internal" x1="0" y1="0" x2="1" y2="0"><stop offset="50%" stop-color="#2876b7"/><stop offset="50%" stop-color="#39824f"/></linearGradient>
+</defs>
+<style>
+text{font-family:Inter,'Segoe UI',Arial,sans-serif;fill:#203d49}
+.label{font-size:30px;font-weight:600}
+.sub{font-size:20px;fill:#59717c}
+.icon{fill:none;stroke:#487481;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.line{stroke:#78909a;stroke-width:2;fill:none;marker-end:url(#arrow)}
+</style>
+<rect width="1900" height="1100" fill="white"/>
+<g id="heading"><rect x="80" y="61" width="5" height="43" rx="2" fill="#76b900"/><text x="103" y="95" font-size="35" font-weight="650">vmctl platform</text></g>
+<g id="connections">
+<path d="M310 230 V650" class="line" style="stroke:#39824f" marker-start="url(#arrow)"/>
+<text x="287" y="439" text-anchor="end" class="sub">OCI formats</text>
+<path d="M1030 650 V555" class="line"/>
+<path d="M1630 650 V555" class="line"/>
+</g>
+<g id="registry" transform="translate(0 -65)">
+<rect x="80" y="180" width="1760" height="115" rx="15" fill="#f1f6e9" stroke="#9aaf74" stroke-width="2"/>
+
+<g id="icon-registry" class="icon" transform="translate(120 217) scale(1.35)"><rect x="2" y="5" width="28" height="22" rx="2"/><path d="M8 9v14 M14 9v14 M20 9v14 M26 9v14"/></g><text x="187" y="220" class="sub">Container registry</text>
+<text x="187" y="268" font-size="37" font-weight="650">nvcr.io</text>
+</g>
+<g id="ubuntu-library-layer">
+<rect x="720" y="298" width="600" height="112" rx="15" fill="#f0f6f7" stroke="url(#human-internal)" stroke-width="2"/>
+<g id="icon-layers" class="icon" transform="translate(758 332) scale(1.3)"><path d="M2 10 16 3 30 10 16 17Z M2 17 16 24 30 17 M2 24 16 31 30 24"/></g><text x="1020" y="339" text-anchor="middle" class="sub">Library layer</text>
+<text x="1020" y="380" text-anchor="middle" class="label">Ubuntu</text>
+</g>
+<g id="qemu" transform="translate(420 0)">
+<path d="M320 410 H880 Q900 410 900 430 V456 C944 456 944 510 900 510 V535 Q900 555 880 555 H320 Q300 555 300 535 V430 Q300 410 320 410 Z" fill="#edf5f7" stroke="#709baa" stroke-width="2"/>
+<g id="icon-qemu" class="icon" transform="translate(344 462) scale(1.3)"><rect x="2" y="3" width="28" height="21" rx="3"/><path d="M10 30h12 M16 24v6"/><rect x="11" y="8" width="10" height="10" rx="1"/></g><text x="580" y="494" text-anchor="middle" class="label">QEMU</text>
+</g>
+<g id="device" transform="translate(420 0)">
+<path d="M920 410 H1400 Q1420 410 1420 430 V535 Q1420 555 1400 555 H920 Q900 555 900 535 V510 C944 510 944 456 900 456 V430 Q900 410 920 410 Z" fill="#edf5f7" stroke="#709baa" stroke-width="2"/>
+<g id="icon-device" class="icon" transform="translate(955 462) scale(1.3)"><rect x="7" y="7" width="18" height="18" rx="3"/><rect x="12" y="12" width="8" height="8" rx="1"/><path d="M11 2v5 M21 2v5 M11 25v5 M21 25v5 M2 11h5 M2 21h5 M25 11h5 M25 21h5"/></g><text x="1175" y="494" text-anchor="middle" class="label">Device</text>
+<text x="954" y="591" class="sub">Device SDK / ABI</text>
+</g>
+<g id="vmctl">
+<rect x="80" y="650" width="1760" height="160" rx="16" fill="#e1eef0" stroke="#4d8490" stroke-width="2"/>
+<g id="icon-vmctl" class="icon" transform="translate(1570 710) scale(1.3)"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="19" y="19" width="10" height="10" rx="2"/><path d="M19 8h5v11 M8 13v11h11"/></g><text x="1755" y="746" text-anchor="end" font-size="39" font-weight="650">vmctl</text>
+<rect x="120" y="689" width="280" height="80" rx="10" fill="white" stroke="url(#human-agent)" stroke-width="1.6"/>
+<g id="icon-cli" class="icon" transform="translate(146 713) scale(1)"><rect x="2" y="4" width="28" height="24" rx="3"/><path d="m8 11 5 5-5 5 M18 21h6"/></g><text x="280" y="739" text-anchor="middle" class="label">CLI</text>
+<rect x="770" y="689" width="500" height="80" rx="10" fill="white" stroke="#9bb7bf" stroke-width="1.6"/>
+<g id="icon-daemon" class="icon" transform="translate(796 713) scale(1)"><rect x="3" y="3" width="26" height="11" rx="3"/><rect x="3" y="18" width="26" height="11" rx="3"/><path d="M9 8h1 M15 8h8 M9 23h1 M15 23h8"/></g><text x="1020" y="739" text-anchor="middle" class="label">Daemon</text>
+<path d="M400 729 H770" class="line" style="stroke:#39824f" marker-start="url(#arrow)"/>
+</g>
+<g id="host">
+<rect x="80" y="850" width="1760" height="170" rx="16" fill="#f4f6f7" stroke="#b6c6cd" stroke-width="2"/>
+<g id="icon-host" class="icon" transform="translate(120 863) scale(0.85)"><rect x="2" y="8" width="28" height="18" rx="3"/><path d="M7 14h18 M7 20h1 M13 20h1 M6 26v3 M26 26v3"/></g><text x="159" y="887" font-size="25" font-weight="600">Host</text>
+<rect x="1290" y="920" width="490" height="70" rx="10" fill="#eff7f1" stroke="#39824f" stroke-width="1.8"/>
+<g id="icon-state" class="icon" transform="translate(1314 939) scale(1)"><ellipse cx="16" cy="7" rx="12" ry="5"/><path d="M4 7v18c0 7 24 7 24 0V7 M4 16c0 7 24 7 24 0"/></g><text x="1535" y="965" text-anchor="middle" font-size="26" font-weight="600">State</text>
+</g>
+<path d="M1535 810 V918" class="line" style="stroke:#39824f" marker-start="url(#arrow)"/>
+
+
+<g id="user-interface">
+<text x="180" y="561" text-anchor="middle" class="sub">User interface</text>
+<path d="M180 579 V689" class="line" style="stroke:#2876b7"/>
+</g>
+<g id="host-inputs">
+<rect x="120" y="920" width="280" height="70" rx="10" fill="#fff5eb" stroke="#c96b19" stroke-width="1.8"/>
+<g id="icon-yaml" class="icon" transform="translate(140 939) scale(1)"><path d="M7 2h13l6 6v22H7Z M20 2v7h6 M11 14h3 M17 14h5 M11 20h3 M17 20h5 M11 25h11"/></g><text x="281" y="965" text-anchor="middle" font-size="25" font-weight="600">Stack YAML</text>
+<rect x="490" y="910" width="370" height="90" rx="10" fill="#fff5eb" stroke="#c96b19" stroke-width="1.8"/>
+<g id="icon-author" class="icon" transform="translate(511 938) scale(1)"><path d="M4 2h15l7 7v5 M4 2v28h12 M19 2v8h7 M10 10h4 M10 16h7 M19 28l-1-5 10-10 4 4-10 10Z M25 16l4 4"/></g><text x="699" y="947" text-anchor="middle" font-size="25" font-weight="600">Image authoring</text>
+<text x="699" y="979" text-anchor="middle" class="sub">Packer metadata</text>
+<path d="M260 918 V812" class="line" style="stroke:#c96b19"/>
+<path d="M675 908 V812" class="line" style="stroke:#c96b19"/>
+</g>
+<path d="M1320 456 C1364 456 1364 510 1320 510" fill="none" stroke="#39824f" stroke-width="3"/>
+<g id="contract-numbers"><g id="contract-1"><circle cx="180" cy="607" r="18" fill="url(#human-agent)" stroke="white" stroke-width="2"/><text x="180" y="613" text-anchor="middle" font-size="18" font-weight="650" style="fill:white">1</text></g><g id="contract-2"><circle cx="1535" cy="865" r="18" fill="#39824f" stroke="white" stroke-width="2"/><text x="1535" y="871" text-anchor="middle" font-size="18" font-weight="650" style="fill:white">2</text></g><g id="contract-3"><circle cx="585" cy="729" r="18" fill="#39824f" stroke="white" stroke-width="2"/><text x="585" y="735" text-anchor="middle" font-size="18" font-weight="650" style="fill:white">3</text></g><g id="contract-4"><circle cx="310" cy="439" r="18" fill="#39824f" stroke="white" stroke-width="2"/><text x="310" y="445" text-anchor="middle" font-size="18" font-weight="650" style="fill:white">4</text></g><g id="contract-5"><circle cx="1337" cy="483" r="18" fill="#39824f" stroke="white" stroke-width="2"/><text x="1337" y="489" text-anchor="middle" font-size="18" font-weight="650" style="fill:white">5</text></g><g id="contract-6"><circle cx="260" cy="865" r="18" fill="#c96b19" stroke="white" stroke-width="2"/><text x="260" y="871" text-anchor="middle" font-size="18" font-weight="650" style="fill:white">6</text></g><g id="contract-7"><circle cx="675" cy="865" r="18" fill="#c96b19" stroke="white" stroke-width="2"/><text x="675" y="871" text-anchor="middle" font-size="18" font-weight="650" style="fill:white">7</text></g><g id="contract-8"><circle cx="1269" cy="354" r="18" fill="url(#human-internal)" stroke="white" stroke-width="2"/><text x="1269" y="360" text-anchor="middle" font-size="18" font-weight="650" style="fill:white">8</text></g></g>
+<g id="persona-key">
+<text x="1080" y="87" font-size="17" font-weight="600" style="fill:#59717c">PRIMARY PERSONA</text>
+<circle cx="1304" cy="81" r="8" fill="#c96b19"/><text x="1322" y="88" font-size="19">Agents</text>
+<circle cx="1420" cy="81" r="8" fill="#2876b7"/><text x="1438" y="88" font-size="19">Humans</text>
+<circle cx="1550" cy="81" r="8" fill="#39824f"/><text x="1568" y="88" font-size="19">Internal</text>
+
+</g>
+</svg>

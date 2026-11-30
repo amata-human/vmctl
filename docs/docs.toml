@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version = 1
+title = "vmctl user docs"
+source_url = "https://github.com/NVIDIA-dev/vmctl/blob/main"
+includes = ["docs/schema/manifest.json"]
+nav = [
+  { title = "Getting started", children = [
+    { title = "Overview", path = "docs/user/index.md" },
+    { title = "Installation and host setup", path = "docs/user/installation.md" },
+    { title = "Host setup details", path = "docs/host-setup.md" },
+    { title = "Host compatibility", path = "docs/compatibility.md" },
+    { title = "Your first VM", path = "docs/user/first-vm.md" },
+    { title = "Your first lab", path = "GETTING_STARTED.md" },
+    { title = "Getting started labs", children = [
+      { title = "Private network lab", path = "docs/user/examples/getting-started.md" },
+      { title = "PXE boot lab", path = "docs/user/examples/pxe.md" },
+      { title = "Extend Ubuntu with MicroK8s", path = "docs/user/examples/microk8s.md" },
+    ] },
+  ] },
+  { title = "Guides", children = [
+    { title = "Manage a stack", path = "docs/user/manage-stacks.md" },
+    { title = "Publish a port", path = "docs/user/publish-ports.md" },
+    { title = "Build and reuse images", path = "docs/user/build-images.md" },
+    { title = "Transfer images", path = "docs/image-transfer.md" },
+    { title = "Connect hosts", path = "docs/user/connect-hosts.md" },
+  ] },
+  { title = "Concepts", children = [
+    { title = "VMs", path = "docs/user/concepts/vms.md" },
+    { title = "Stacks", path = "docs/user/concepts/stacks.md" },
+    { title = "Images and layers", path = "docs/user/concepts/images.md" },
+    { title = "Networks", path = "docs/user/concepts/networks.md" },
+    { title = "Devices", path = "docs/user/concepts/devices.md" },
+    { title = "Volumes", path = "docs/user/concepts/volumes.md" },
+    { title = "Power targets", path = "docs/user/concepts/power-targets.md" },
+    { title = "Daemon and runtime", path = "docs/user/concepts/runtime.md" },
+    { title = "Host", path = "docs/user/concepts/host.md" },
+  ] },
+  { title = "Reference", children = [
+    { title = "Project configuration", path = "docs/project-config.md" },
+  ] },
+]

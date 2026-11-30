@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="780" viewBox="0 0 900 780" role="img" aria-labelledby="title desc">
+  <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION &amp; AFFILIATES. All rights reserved. -->
+  <!-- SPDX-License-Identifier: MIT -->
+  <title id="title">Vmctl client, daemon, and runtime ownership</title>
+  <desc id="desc">Within one local user's account, the foreground Vmctl CLI sends ordinary stateful commands through an owner-only Unix socket to one runtime daemon. The daemon runs concurrent commands, retains one shared Store per state directory, and serializes changes to each VM. It reads and saves durable SQLite state and launches and reconciles detached QEMU, passt, and network-anchor processes. Successfully launched runtimes survive client exit and daemon restart, but end when the user's systemd slice stops or the host reboots.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L8 5 L1 9" fill="none" stroke="#245fb2" stroke-width="1.6"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Inter, 'Segoe UI', Arial, sans-serif; fill: #183047; }
+    .heading { font-size: 24px; font-weight: 600; }
+    .label { font-size: 22px; font-weight: 600; }
+    .detail { font-size: 20px; }
+    .muted { fill: #536982; }
+    .control { fill: none; stroke: #245fb2; stroke-width: 2; marker-end: url(#arrow); }
+  </style>
+  <rect width="900" height="780" rx="16" fill="#f3f6fa"/>
+  <text x="32" y="42" class="heading">One daemon coordinates a user's runtime</text>
+  <text x="32" y="74" class="detail muted">Ordinary stateful commands cross a local process boundary.</text>
+
+  <rect x="24" y="98" width="852" height="572" rx="12" fill="#fff" stroke="#b9c8da" stroke-width="2"/>
+  <text x="44" y="132" class="label">One local user</text>
+
+  <rect x="48" y="166" width="280" height="150" rx="10" fill="#edf4ff" stroke="#245fb2" stroke-width="1.5"/>
+  <text x="188" y="200" text-anchor="middle" class="label">Foreground Vmctl CLI</text>
+  <text x="188" y="234" text-anchor="middle" class="detail">Arguments · directory</text>
+  <text x="188" y="262" text-anchor="middle" class="detail">Environment · streams</text>
+  <text x="188" y="296" text-anchor="middle" class="detail muted">Waits for command result</text>
+
+  <path d="M328 252 H476" class="control"/>
+  <text x="404" y="202" text-anchor="middle" class="detail">Owner-only</text>
+  <text x="404" y="230" text-anchor="middle" class="detail">Unix socket</text>
+  <text x="404" y="283" text-anchor="middle" class="detail muted">Same UID</text>
+
+  <rect x="480" y="166" width="372" height="240" rx="10" fill="#edf4ff" stroke="#245fb2" stroke-width="2"/>
+  <text x="666" y="200" text-anchor="middle" class="label">Vmctl runtime daemon</text>
+  <text x="666" y="230" text-anchor="middle" class="detail muted">vm-daemon.service</text>
+  <path d="M504 247 H828" stroke="#b9c8da" stroke-width="1.5"/>
+  <text x="504" y="279" class="detail">Runs concurrent commands</text>
+  <text x="504" y="313" class="detail">Retains one shared Store</text>
+  <text x="504" y="341" class="detail">per state directory</text>
+  <text x="504" y="381" class="detail">Serializes changes to each VM</text>
+
+  <path d="M666 406 V440 H220 V506" class="control"/>
+  <path d="M666 440 V506" class="control"/>
+  <rect x="126" y="463" width="188" height="28" fill="#fff"/>
+  <rect x="565" y="463" width="202" height="28" fill="#fff"/>
+  <text x="220" y="485" text-anchor="middle" class="detail">Read + save state</text>
+  <text x="666" y="485" text-anchor="middle" class="detail">Launch + reconcile</text>
+
+  <rect x="48" y="510" width="344" height="136" rx="10" fill="#f3edf9" stroke="#7b50b2" stroke-width="1.5"/>
+  <text x="220" y="544" text-anchor="middle" class="label">Durable SQLite state</text>
+  <text x="220" y="578" text-anchor="middle" class="detail">Accepted intent</text>
+  <text x="220" y="606" text-anchor="middle" class="detail">Runtime identity + locators</text>
+  <text x="220" y="634" text-anchor="middle" class="detail muted">One database per state directory</text>
+
+  <rect x="480" y="510" width="372" height="136" rx="10" fill="#e8f6f6" stroke="#07868b" stroke-width="1.5"/>
+  <text x="666" y="544" text-anchor="middle" class="label">Detached runtime processes</text>
+  <text x="666" y="578" text-anchor="middle" class="detail">QEMU · passt · network anchors</text>
+  <text x="666" y="606" text-anchor="middle" class="detail">Verified by PID, start time,</text>
+  <text x="666" y="634" text-anchor="middle" class="detail">and host boot ID</text>
+
+  <rect x="24" y="692" width="852" height="66" rx="10" fill="#e5edf7"/>
+  <text x="450" y="718" text-anchor="middle" class="detail">Launched runtimes survive client exit and daemon restart.</text>
+  <text x="450" y="746" text-anchor="middle" class="detail">Stopping the user's systemd slice or rebooting the host ends them.</text>
+</svg>

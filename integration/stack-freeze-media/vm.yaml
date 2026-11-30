@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+version: '0.6'
+name: checkpoint-media
+networks:
+  checkpoint-media-link: {}
+vms:
+  checkpoint-media-node:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpu_model: host
+    cpus: 1
+    memory_mib: 1024
+    allow_egress: true
+    nics:
+      - network: checkpoint-media-link
+    wait_ready: true
+    ready_timeout: 3m
+  checkpoint-media-bmc:
+    image: library/ubuntu-26.04-amd64:latest
+    accelerator: kvm
+    cpu_model: host
+    cpus: 1
+    memory_mib: 1024
+    allow_egress: true
+    nics:
+      - network: checkpoint-media-link
+    power_target: checkpoint-media-node
+    depends_on:
+      - checkpoint-media-node
+    wait_ready: true
+    ready_timeout: 3m

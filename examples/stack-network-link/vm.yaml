@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.3"
+name: stack-network-link
+
+networks:
+  admin:
+    mtu: 1500
+    options:
+      forward-lldp: true
+    link:
+      interface: admin-uplink
+
+  private:
+    mtu: 1500

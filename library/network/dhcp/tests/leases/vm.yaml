@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+version: "0.1"
+name: library-dhcp-leases
+
+vms:
+  dhcp:
+    image: library/dhcp-amd64:latest
+    env:
+      DHCP_CIDR: {value: 10.83.0.0/24}
+      DHCP_ADDRESS: {value: 10.83.0.8/24}
+      DHCP_ROUTER: {value: 10.83.0.9}
+      DHCP_DNS_SERVER: {value: 10.83.0.8}
+      DHCP_UPSTREAM_DNS_SERVER: {value: 10.83.0.9}
+      DHCP_BOOT_SERVER: {value: 10.83.0.7}
+    nics:
+      - network: default
+        ip: 10.83.0.8/24
+        mac: "02:00:00:83:00:03"
+    wait_ready: true
+
+  client:
+    image: library/ubuntu-26.04-amd64:latest
+    nics:
+      - network: default
+        mac: "02:00:00:83:00:10"
+    wait_ready: true
+    depends_on: [dhcp]
