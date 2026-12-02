@@ -4,6 +4,7 @@
 package projectconfig
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,9 +12,66 @@ import (
 	"testing"
 	"time"
 
+	"github.com/NVIDIA/vmctl/internal/diagnostic"
 	"github.com/NVIDIA/vmctl/internal/logging"
 	"github.com/NVIDIA/vmctl/internal/machineview"
 )
+
+func TestLoadReconciliationInterval(t *testing.T) {
+	for name, test := range map[string]struct {
+		contents string
+		want     time.Duration
+	}{
+		"default":                       {"log-level: info\n", 30 * time.Second},
+		"empty block":                   {"reconciliation: {}\n", 30 * time.Second},
+		"configured":                    {"reconciliation:\n  interval: 2m\n", 2 * time.Minute},
+		"fractional":                    {"reconciliation:\n  interval: 750ms\n", 750 * time.Millisecond},
+		"independent of action timeout": {"reconciliation:\n  interval: 48h\n", 48 * time.Hour},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), Filename)
+			if err := os.WriteFile(path, []byte(test.contents), 0600); err != nil {
+				t.Fatal(err)
+			}
+			config, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := config.VMDConfig.ReconciliationInterval; got != test.want {
+				t.Fatalf("reconciliation interval = %s, want %s", got, test.want)
+			}
+			if got := config.VMDConfig.ReconciliationTimeout; got != 30*time.Second {
+				t.Fatalf("reconciliation timeout = %s, want unchanged default", got)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsInvalidReconciliationInterval(t *testing.T) {
+	for _, value := range []string{"0s", "-1s", "eventually", "999999999999999999h", "\"\"", "null"} {
+		t.Run(value, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), Filename)
+			if err := os.WriteFile(path, []byte("reconciliation:\n  interval: "+value+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := Load(path)
+			received := value
+			if value == "\"\"" || value == "null" {
+				received = ""
+			}
+			want := "project reconciliation interval is invalid\n  source: " + path + "\n  setting: reconciliation.interval\n  received interval: " + fmt.Sprintf("%q", received) + "\n  expected: a duration greater than zero, such as 30s or 2m"
+			switch value {
+			case "eventually", "999999999999999999h":
+				want += "\n  system error: time: invalid duration \"" + value + "\""
+			case "\"\"", "null":
+				want += "\n  system error: time: invalid duration \"\""
+			}
+			if !diagnostic.IsCode(err, diagnostic.CodeInvalidInput) || err.Error() != want {
+				t.Fatalf("Load() error = %v, want %s", err, want)
+			}
+		})
+	}
+}
 
 func TestDiscoverUsesNearestAncestorAndResolvesRelativeStateDir(t *testing.T) {
 	root := t.TempDir()

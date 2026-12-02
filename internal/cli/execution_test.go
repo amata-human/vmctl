@@ -73,11 +73,12 @@ func TestStackStatefulActionDispatchesOriginalInvocation(t *testing.T) {
 	}
 }
 
-func TestDaemonDispatchUsesProjectTimeoutSnapshot(t *testing.T) {
+func TestDaemonDispatchUsesProjectConfigurationSnapshot(t *testing.T) {
 	project := t.TempDir()
 	if err := os.WriteFile(filepath.Join(project, ".vm.cfg"), []byte(
 		"state-dir: .state\n"+
 			"default-registry: registry.example.com\n"+
+			"reconciliation:\n  interval: 2m\n"+
 			"compression:\n  level: better\n  workers: 2\n  parallel-blocks: false\n"+
 			"timeouts:\n"+
 			"  image-validation: 47m\n"+
@@ -101,6 +102,9 @@ func TestDaemonDispatchUsesProjectTimeoutSnapshot(t *testing.T) {
 	}
 	if received.Compression.Level != "better" || received.Compression.Workers != 2 || received.Compression.ParallelBlocks {
 		t.Fatalf("compression settings were not dispatched: %+v", received.Compression)
+	}
+	if received.ReconciliationInterval != 2*time.Minute {
+		t.Fatalf("reconciliation interval was not dispatched: %s", received.ReconciliationInterval)
 	}
 }
 

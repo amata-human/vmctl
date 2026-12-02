@@ -286,20 +286,52 @@ func (s *Store) Update(ctx context.Context, target string, update func(*domain.M
 }
 
 func (s *Store) Resolve(ctx context.Context, target string) (domain.Machine, error) {
-	machines, err := s.List(ctx)
-	if err != nil {
-		return domain.Machine{}, err
-	}
-	candidate, err := identifier.Resolve(target, candidates(machines))
-	if err != nil {
-		return domain.Machine{}, resourceLookupError("machine", target, "ID", "ps -a", err)
-	}
-	for _, machine := range machines {
-		if machine.ID == candidate.ID {
-			return machine, nil
+	return readStore(ctx, s, func(r sqlRunner) (domain.Machine, error) {
+		// Resolve names and ID prefixes from identities alone. Device peer/TLS
+		// hydration belongs only to the selected machine, not every candidate.
+		rows, err := r.QueryContext(ctx, `SELECT id, name FROM machines ORDER BY created_at, id`)
+		if err != nil {
+			return domain.Machine{}, fmt.Errorf("query machine identities: %w", err)
 		}
-	}
-	return domain.Machine{}, resourceLookupError("machine", target, "ID", "ps -a", identifier.ErrNotFound)
+		var identities []identifier.Candidate
+		for rows.Next() {
+			var item identifier.Candidate
+			if err := rows.Scan(&item.ID, &item.Name); err != nil {
+				return domain.Machine{}, closeRows(fmt.Errorf("read machine identity: %w", err), rows)
+			}
+			identities = append(identities, item)
+		}
+		if err := closeRows(rows.Err(), rows); err != nil {
+			return domain.Machine{}, fmt.Errorf("read machine identities: %w", err)
+		}
+		candidate, err := identifier.Resolve(target, identities)
+		if err != nil {
+			return domain.Machine{}, resourceLookupError("machine", target, "ID", "ps -a", err)
+		}
+		machines, err := queryMachines(ctx, r, `SELECT `+machineColumns+` FROM machines WHERE id = ?`, candidate.ID)
+		if err != nil {
+			return domain.Machine{}, err
+		}
+		if len(machines) == 0 {
+			return domain.Machine{}, resourceLookupError("machine", target, "ID", "ps -a", identifier.ErrNotFound)
+		}
+		return machines[0], nil
+	})
+}
+
+// MachinesByStack hydrates only members of the selected stack for recovery.
+func (s *Store) MachinesByStack(ctx context.Context, stack string) ([]domain.Machine, error) {
+	return readStore(ctx, s, func(r sqlRunner) ([]domain.Machine, error) {
+		return queryMachines(ctx, r, `SELECT `+machineColumns+` FROM machines WHERE stack = ? ORDER BY created_at, id`, stack)
+	})
+}
+
+// MachinesByPublicationEndpoint selects owners without walking unrelated runtimes.
+func (s *Store) MachinesByPublicationEndpoint(ctx context.Context, endpoint domain.PublicationEndpoint) ([]domain.Machine, error) {
+	return readStore(ctx, s, func(r sqlRunner) ([]domain.Machine, error) {
+		return queryMachines(ctx, r, `SELECT `+machineColumns+` FROM machines WHERE id IN
+(SELECT machine_id FROM machine_port_publications WHERE listen_address = ? AND host_port = ? AND protocol = ?) ORDER BY created_at, id`, endpoint.Address, endpoint.Port, endpoint.Protocol)
+	})
 }
 
 // MachineByID reads one exact machine without resolving names or ID prefixes.

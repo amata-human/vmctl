@@ -342,8 +342,26 @@ SPDX-License-Identifier: MIT
   mappings, while keyed Go claims and the state lock serialize focused
   mutations; no system SQLite installation is required. Kernel namespaces,
   bridges, TAPs, PIDs, and sockets are disposable runtime state and are
-  recreated or reconciled by serial request passes and daemon background workers.
-  Request passes tolerate unrelated failures but stop on target recovery failures. Machine and
+  recreated or reconciled by daemon background workers. Daemon-served CLI and
+  BMC requests do not force catalog-wide recovery before their operation or
+  queue a full sweep after every command. Startup recovery, process-exit
+  notifications, and a per-state-directory periodic fallback own global
+  convergence (`reconciliation.interval` in `.vm.cfg`, default `30s`). Lifecycle
+  requests recover only their selected targets before the operation; list and
+  diagnostic reads skip synchronous recovery and report saved state. Failed
+  process-watch registration can leave a dead guest listed as running. Commands
+  queue asynchronous watch refreshes, which check process identities and can
+  request recovery for missed exits before the periodic sweep. Reads do not wait
+  for those refreshes or their recovery requests to finish.
+  Interrupted launches, incomplete media preparation, and stack teardowns can
+  also wait for that sweep when no focused recovery is triggered. Individual
+  machine operations do not cancel saved stack teardown intent. Machine lookup
+  resolves names and prefixes from identity rows and hydrates only the selected VM. Targeted network work
+  validates anchor identity without reclaiming namespaces whose consumers may
+  still be uncertain. Command completion refreshes process watches. Mutations
+  retain focused validation and operation claims. In-process callers outside daemon mode
+  retain request recovery, which tolerates unrelated failures but stops on
+  target recovery failures. Machine and
   namespace PIDs are persisted with process start time and host boot ID as
   strong owned runtime locators. Daemon startup reconciles all state directories
   in its owner-only registry without adopting unreferenced host processes.

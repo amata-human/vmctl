@@ -14,6 +14,9 @@ import (
 
 func TestDefaultIsValidAndComplete(t *testing.T) {
 	config := Default()
+	if config.ReconciliationInterval != 30*time.Second {
+		t.Fatalf("reconciliation interval = %s, want 30s", config.ReconciliationInterval)
+	}
 	if err := config.Validate(); err != nil {
 		t.Fatalf("Default().Validate() error = %v", err)
 	}
@@ -40,6 +43,23 @@ func TestDefaultIsValidAndComplete(t *testing.T) {
 	}
 	if config.StrictHostKeyChecking {
 		t.Fatal("StrictHostKeyChecking is on by default, want opt-in")
+	}
+}
+
+func TestValidateReconciliationInterval(t *testing.T) {
+	for _, interval := range []time.Duration{0, -time.Second} {
+		config := Default()
+		config.ReconciliationInterval = interval
+		err := config.Validate()
+		want := "vm daemon configuration is invalid\n  setting: reconciliation_interval\n  received interval: " + interval.String() + "\n  expected: a duration greater than zero"
+		if !diagnostic.IsCode(err, diagnostic.CodeInvalidInput) || err.Error() != want {
+			t.Fatalf("Validate() error = %v, want %s", err, want)
+		}
+	}
+	config := Default()
+	config.ReconciliationInterval = config.RequestTimeout + time.Hour
+	if err := config.Validate(); err != nil {
+		t.Fatalf("interval must be independent of request/action budgets: %v", err)
 	}
 }
 

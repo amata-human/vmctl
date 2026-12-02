@@ -14,6 +14,12 @@ you omit `--name`. Pass `--name <name>` at creation time to choose one yourself.
 Use `vm ps` to see the names of running and frozen VMs. Use `vm ps -a` to
 include stopped VMs, including ones you just created with `vm create`.
 
+`vm ps` reports saved status and does not wait for a live process check or
+recovery. A recently exited VM may briefly still appear as running. The daemon
+updates that state through process-exit monitoring, asynchronous watch refreshes
+queued by commands, and periodic recovery. See
+[Daemon reconciliation interval](../../project-config.md#daemon-reconciliation-interval).
+
 `vm run <image>` starts a VM in the background and prints its ID. To use its
 serial console immediately after startup, run `vm run --attach <image>`.
 Type `~.` at the start of a line to disconnect. You can reconnect to the

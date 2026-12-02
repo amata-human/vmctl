@@ -18,6 +18,30 @@ import (
 	"github.com/NVIDIA/vmctl/internal/vmdconfig"
 )
 
+func TestBackgroundServiceDoesNotStarvePendingDirectory(t *testing.T) {
+	for _, retry := range []bool{false, true} {
+		t.Run(map[bool]string{false: "new sweep", true: "preempted sweep"}[retry], func(t *testing.T) {
+			service := NewBackgroundService(nil)
+			config := vmdconfig.Default()
+			service.Request("/state/a", config)
+			service.Request("/state/b", config)
+			first, ok := service.take(nil)
+			if !ok || first.directory != "/state/a" {
+				t.Fatalf("first sweep = %v, present = %t", first, ok)
+			}
+			if retry {
+				service.requeue(first)
+			} else {
+				service.Request("/state/a", config)
+			}
+			second, ok := service.take(nil)
+			if !ok || second.directory != "/state/b" {
+				t.Fatalf("next sweep = %v, present = %t; want already-pending b", second, ok)
+			}
+		})
+	}
+}
+
 func TestBackgroundServiceCoalescesQueuedRequestsByStateDirectory(t *testing.T) {
 	first := vmdconfig.Default()
 	second := first
@@ -59,10 +83,10 @@ func TestBackgroundServiceCoalescesQueuedRequestsByStateDirectory(t *testing.T) 
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if !reflect.DeepEqual(opened, []string{"/state/a", "/state/b"}) {
+	if !reflect.DeepEqual(opened, []string{"/state/b", "/state/a"}) {
 		t.Fatalf("opened directories = %#v", opened)
 	}
-	if len(received) != 2 || received[0] != second || received[1] != first {
+	if len(received) != 2 || received[0] != first || received[1] != second {
 		t.Fatalf("received configurations = %#v", received)
 	}
 	if closed != 2 {

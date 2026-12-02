@@ -333,7 +333,7 @@ func NewRuntimeFactory(dependencies RuntimeDependencies) RuntimeFactory {
 			stacks.Restore = bundles.Restore
 		}
 
-		requestRecovery := requestRecovery{linkNetwork: networkLinkService.ResolveNetwork, store: store, recoverMachine: resourceService.Recover, media: mediaResourceService, stacks: stackResourceService, devices: deviceService, timeout: config.ReconciliationTimeout}
+		requestRecovery := requestRecovery{daemonManaged: scope.DaemonRequest, linkNetwork: networkLinkService.ResolveNetwork, store: store, recoverMachine: resourceService.Recover, media: mediaResourceService, stacks: stackResourceService, devices: deviceService, timeout: config.ReconciliationTimeout}
 		if dependencies.MachineRecovery != nil {
 			requestRecovery.recoverMachine = dependencies.MachineRecovery(store)
 		}
@@ -345,7 +345,7 @@ func NewRuntimeFactory(dependencies RuntimeDependencies) RuntimeFactory {
 		}
 		machines.Create = withRequestRecovery(requestRecovery, machines.Create)
 		machines.Run = withRequestRecovery(requestRecovery, machines.Run)
-		machines.List = withRequestRecovery(requestRecovery, machines.List)
+		machines.List = withRequestObservation(requestRecovery, machines.List)
 		machines.Inspect = withRequestRecoveryPolicy(requestRecovery, machines.Inspect, true)
 		machines.Clone = withRequestRecovery(requestRecovery, machines.Clone)
 		machines.Start = withRequestRecovery(requestRecovery, machines.Start)
@@ -357,8 +357,8 @@ func NewRuntimeFactory(dependencies RuntimeDependencies) RuntimeFactory {
 		machines.Destroy = withRequestRecovery(requestRecovery, machines.Destroy)
 		machines.Publish = withRequestRecovery(requestRecovery, machines.Publish)
 		machines.Unpublish = withRequestRecovery(requestRecovery, machines.Unpublish)
-		machines.ListPublications = withRequestRecovery(requestRecovery, machines.ListPublications)
-		machines.Health = withRequestRecovery(requestRecovery, machines.Health)
+		machines.ListPublications = withRequestObservation(requestRecovery, machines.ListPublications)
+		machines.Health = withRequestObservation(requestRecovery, machines.Health)
 		machines.Logs = withRequestRecoveryPolicy(requestRecovery, machines.Logs, true)
 		machines.Console = withRequestRecovery(requestRecovery, machines.Console)
 		machines.Shell = withRequestRecovery(requestRecovery, machines.Shell)
@@ -375,7 +375,7 @@ func NewRuntimeFactory(dependencies RuntimeDependencies) RuntimeFactory {
 		images.Capture = withRequestRecovery(requestRecovery, images.Capture)
 		images.Build = withRequestRecovery(requestRecovery, images.Build)
 		images.Tag = withRequestRecovery(requestRecovery, images.Tag)
-		images.List = withRequestRecovery(requestRecovery, images.List)
+		images.List = withRequestObservation(requestRecovery, images.List)
 		images.Layers = withRequestRecovery(requestRecovery, images.Layers)
 		images.Delete = withRequestRecovery(requestRecovery, images.Delete)
 		images.Prune = withRequestRecovery(requestRecovery, images.Prune)
@@ -387,27 +387,27 @@ func NewRuntimeFactory(dependencies RuntimeDependencies) RuntimeFactory {
 		images.Pull = withRequestRecovery(requestRecovery, images.Pull)
 		images.Inspect = withRequestRecovery(requestRecovery, images.Inspect)
 		networks.Create = withRequestRecovery(requestRecovery, networks.Create)
-		networks.List = withRequestRecovery(requestRecovery, networks.List)
-		networks.Inspect = withRequestRecovery(requestRecovery, networks.Inspect)
+		networks.List = withRequestObservation(requestRecovery, networks.List)
+		networks.Inspect = withRequestObservation(requestRecovery, networks.Inspect)
 		networks.Destroy = withRequestRecovery(requestRecovery, networks.Destroy)
 		networks.Export = withRequestRecovery(requestRecovery, networks.Export)
 		networks.Unexport = withRequestRecovery(requestRecovery, networks.Unexport)
 		networks.Reconcile = withRequestRecovery(requestRecovery, networks.Reconcile)
 		networks.Links.Create = withRequestRecovery(requestRecovery, networks.Links.Create)
-		networks.Links.List = withRequestRecovery(requestRecovery, networks.Links.List)
-		networks.Links.Inspect = withRequestRecovery(requestRecovery, networks.Links.Inspect)
+		networks.Links.List = withRequestObservation(requestRecovery, networks.Links.List)
+		networks.Links.Inspect = withRequestObservation(requestRecovery, networks.Links.Inspect)
 		networks.Links.Reconcile = withRequestRecovery(requestRecovery, networks.Links.Reconcile)
 		networks.Links.Remove = withRequestRecovery(requestRecovery, networks.Links.Remove)
-		volumes.List = withRequestRecovery(requestRecovery, volumes.List)
-		volumes.Inspect = withRequestRecovery(requestRecovery, volumes.Inspect)
+		volumes.List = withRequestObservation(requestRecovery, volumes.List)
+		volumes.Inspect = withRequestObservation(requestRecovery, volumes.Inspect)
 		volumes.Remove = withRequestRecovery(requestRecovery, volumes.Remove)
 		stacks.Build = withRequestRecovery(requestRecovery, stacks.Build)
 		stacks.Push = withRequestRecovery(requestRecovery, stacks.Push)
 		stacks.Pull = withRequestRecovery(requestRecovery, stacks.Pull)
 		stacks.PrepareUp = withRequestRecovery(requestRecovery, stacks.PrepareUp)
 		stacks.Up = withRequestRecovery(requestRecovery, stacks.Up)
-		stacks.List = withRequestRecovery(requestRecovery, stacks.List)
-		stacks.ListDeployments = withRequestRecovery(requestRecovery, stacks.ListDeployments)
+		stacks.List = withRequestObservation(requestRecovery, stacks.List)
+		stacks.ListDeployments = withRequestObservation(requestRecovery, stacks.ListDeployments)
 		stacks.Inspect = withRequestRecoveryPolicy(requestRecovery, stacks.Inspect, true)
 		system.Prune = withRequestRecovery(requestRecovery, system.Prune)
 

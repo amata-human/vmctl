@@ -70,6 +70,49 @@ func TestFileStateRegistryUpdatesDirectoryConfiguration(t *testing.T) {
 	}
 }
 
+func TestFileStateRegistryMigratesReconciliationInterval(t *testing.T) {
+	for _, version := range []int{2, 3, 4, 5} {
+		t.Run(fmt.Sprint(version), func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "daemon-state-dirs.json")
+			directory := filepath.Join(root, "state")
+			old := vmdconfig.Default()
+			old.ReconciliationInterval = 0
+			old.ImagePackTimeout = 73 * time.Minute
+			payload, err := json.Marshal(stateRegistryDocument{Version: stateRegistryVersion, Registrations: []stateRegistration{{Directory: directory, Configuration: configurationSnapshot{Version: version, Value: old}}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, payload, 0600); err != nil {
+				t.Fatal(err)
+			}
+			registry := &FileStateRegistry{Path: path}
+			got, err := registry.Configuration(directory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := old
+			want.ReconciliationInterval = 30 * time.Second
+			if got != want {
+				t.Fatalf("migration changed unrelated settings: got %+v, want %+v", got, want)
+			}
+			// Persist the upgraded snapshot and make sure a subsequent read
+			// retains an explicit interval rather than replacing it with defaults.
+			got.ReconciliationInterval = 2 * time.Minute
+			if err := registry.Register(t.Context(), directory, got); err != nil {
+				t.Fatal(err)
+			}
+			stored, err := registry.Configuration(directory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored != got {
+				t.Fatalf("stored configuration = %+v, want %+v", stored, got)
+			}
+		})
+	}
+}
+
 func TestFileStateRegistryReadsVersionOneWithDefaults(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "daemon-state-dirs.json")

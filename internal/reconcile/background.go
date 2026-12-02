@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +36,7 @@ type BackgroundService struct {
 
 	mu               sync.Mutex
 	pending          map[backgroundRequestKey]vmdconfig.VMDConfig
+	pendingOrder     []backgroundRequestKey
 	activeExact      map[backgroundRequestKey]struct{}
 	wake             chan struct{}
 	nextActiveID     uint64
@@ -77,7 +78,7 @@ func (s *BackgroundService) request(directory, machineID string, config vmdconfi
 	}
 	s.mu.Lock()
 	s.initializeLocked()
-	s.pending[backgroundRequestKey{directory: directory, machineID: machineID}] = config
+	s.enqueueLocked(backgroundRequestKey{directory: directory, machineID: machineID}, config)
 	wake := s.wake
 	var preempt context.CancelCauseFunc
 	if machineID != "" {
@@ -236,33 +237,32 @@ func (s *BackgroundService) take(blocked map[string]bool) (backgroundRequest, bo
 	if len(s.pending) == 0 {
 		return backgroundRequest{}, false
 	}
-	keys := make([]backgroundRequestKey, 0, len(s.pending))
+	// Preserve arrival order within each priority class. Exact machine work
+	// continues to preempt directory sweeps, including while it is active.
 	exactPending := false
-	for key := range s.pending {
+	exactIndex, fullIndex := -1, -1
+	for index, key := range s.pendingOrder {
 		if key.machineID != "" {
 			exactPending = true
 		}
 		if _, active := s.activeExact[key]; active || blocked[key.directory] {
 			continue
 		}
-		keys = append(keys, key)
-	}
-	if len(keys) == 0 {
-		return backgroundRequest{}, false
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if (keys[i].machineID == "") != (keys[j].machineID == "") {
-			return keys[i].machineID != ""
+		if key.machineID != "" && exactIndex < 0 {
+			exactIndex = index
+		} else if key.machineID == "" && fullIndex < 0 {
+			fullIndex = index
 		}
-		if keys[i].directory == keys[j].directory {
-			return keys[i].machineID < keys[j].machineID
-		}
-		return keys[i].directory < keys[j].directory
-	})
-	key := keys[0]
-	if key.machineID == "" && (exactPending || len(s.activeExact) != 0) {
-		return backgroundRequest{}, false
 	}
+	index := exactIndex
+	if index < 0 {
+		if exactPending || len(s.activeExact) != 0 || fullIndex < 0 {
+			return backgroundRequest{}, false
+		}
+		index = fullIndex
+	}
+	key := s.pendingOrder[index]
+	s.pendingOrder = slices.Delete(s.pendingOrder, index, index+1)
 	config := s.pending[key]
 	delete(s.pending, key)
 	return backgroundRequest{directory: key.directory, machineID: key.machineID, config: config}, true
@@ -309,7 +309,7 @@ func (s *BackgroundService) requeue(request backgroundRequest) {
 	defer s.mu.Unlock()
 	key := backgroundRequestKey{directory: request.directory, machineID: request.machineID}
 	if _, exists := s.pending[key]; !exists {
-		s.pending[key] = request.config
+		s.enqueueLocked(key, request.config)
 	}
 }
 
@@ -355,4 +355,12 @@ func (s *BackgroundService) reconcile(ctx context.Context, request backgroundReq
 		closeErr = fmt.Errorf("close state directory after background reconciliation: %w", closeErr)
 	}
 	return errors.Join(reconcileErr, closeErr)
+}
+
+// enqueueLocked preserves waiting work when updates coalesce or a pass retries.
+func (s *BackgroundService) enqueueLocked(key backgroundRequestKey, config vmdconfig.VMDConfig) {
+	if _, exists := s.pending[key]; !exists {
+		s.pendingOrder = append(s.pendingOrder, key)
+	}
+	s.pending[key] = config
 }

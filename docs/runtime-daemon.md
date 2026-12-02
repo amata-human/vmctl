@@ -162,21 +162,36 @@ unavailable state directory is reported as a recoverable warning and does not
 block unrelated directories. Startup reconciliation inventories saved
 resources and owner-controlled runtime generations for registered machines.
 
-Requests reconcile resources serially before executing their operation. Each pass
-first attempts unrelated resources, continuing after failures. It then reconciles
-the selected machine, stack, network, or media resource; failure in this stage
-stops the requested operation. Collection reads such as `vm image list` have no
-individual recovery target, so a broken stack cannot fail those commands.
-Each resource attempt uses the configured reconciliation timeout. Failed attempts
-are left for a later pass; requests do not run an indefinite retry loop.
+Daemon-served lifecycle requests recover their selected targets before executing
+the operation, without constructing an unrelated-resource inventory. A failure
+recovering a selected target stops the requested operation. Machine list and
+inspection requests, including `vm ps`, read saved state without synchronous
+recovery. A recently exited guest may therefore still be listed as running.
+Fresh disk observations requested by disk columns or JSON output do not perform
+lifecycle recovery or validate process liveness.
 
-Targeted `stack stop` treats its selected machines and their dependencies as fatal
-recovery targets. All anchor maintenance follows machine recovery, with attached
-networks treated as target dependencies. Anchor cleanup is
-skipped when machine recovery fails; selected anchors still receive fatal,
-read-only identity validation. Anchors referenced by configured or
+Daemon commands queue asynchronous process-watch refreshes before execution and
+after completion. A refresh checks saved process identities and requests machine
+recovery when it detects a missed exit, even if pidfd registration previously
+failed. A later `vm ps` can show the result before the periodic sweep runs; the
+current command does not wait for the refresh or recovery to finish. Repeating
+reads does not guarantee that the next response is current.
+
+Targeted `stack stop` recovers the selected machines and their owned media.
+Focused preflight validates network anchor identity for explicitly selected
+networks and links; selecting a machine does not automatically select its NIC
+networks for that validation. It does not reclaim network namespaces, since
+unrelated consumers may still be uncertain. Background recovery performs global
+machine discovery before anchor cleanup. Anchors referenced by configured or
 saved runtime NICs are retained while those machines exist, even if saved state
-says stopped.
+says stopped. Each recovery attempt uses the configured reconciliation timeout;
+requests do not run an indefinite retry loop.
+
+In-process callers outside daemon mode retain the broader synchronous recovery
+pass. It first attempts unrelated resources, continuing after failures, then
+recovers selected targets. Unrelated failures are logged at debug level;
+selected-target failures stop the operation. Diagnostic and repair operations
+retain their recovery exceptions.
 
 Machine inspection and logs skip target recovery so broken intent remains
 inspectable. Kill, force restart, machine deletion, and stack teardown also skip
@@ -188,16 +203,18 @@ before termination. Discovery or termination failures preserve storage. Stack
 teardown accepts `--force` before retrying its plan and uses these same machine
 cleanup paths. Teardown failures remain fatal.
 
-Unrelated request-reconciliation failures are recorded at debug level rather than
-shown as command warnings. Target recovery errors and operation errors are returned
-to the caller. Cancellation interrupts the pass. Recovery and requested mutations
-retain their resource claims and state validation, and never clear uncertain
-process identities merely to complete a pass.
+Target recovery errors and operation errors are returned to the caller.
+Cancellation interrupts recovery. Recovery and requested mutations retain their
+resource claims and state validation, and never clear uncertain process
+identities merely to complete a pass.
 
 Daemon maintenance also runs independently: startup queues registered state
 directories, process exits queue exact-machine recovery, and the runtime monitor
-schedules a full sweep every 30 seconds. Command completion queues another pass.
-Background failures are reported in daemon logs and do not become command errors.
+schedules full sweeps using each directory's `reconciliation.interval` (default
+`30s`). Command completion refreshes process watches without unconditionally
+queuing another full sweep. Background failures are reported in daemon logs and
+do not become command errors. See
+[Daemon reconciliation interval](project-config.md#daemon-reconciliation-interval).
 
 If a stopped machine has no saved runtime but its owner-controlled runtime
 directory contains exactly one matching live QEMU process with a complete

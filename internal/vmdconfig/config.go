@@ -43,6 +43,7 @@ type VMDConfig struct {
 	RequestTimeout                time.Duration     `json:"request_timeout"`
 	ActionTimeout                 time.Duration     `json:"action_timeout"`
 	ReconciliationTimeout         time.Duration     `json:"reconciliation_timeout"`
+	ReconciliationInterval        time.Duration     `json:"reconciliation_interval"`
 	StartupReconciliationTimeout  time.Duration     `json:"startup_reconciliation_timeout"`
 	ImageValidationTimeout        time.Duration     `json:"image_validation_timeout"`
 	ImageBuildTimeout             time.Duration     `json:"image_build_timeout"`
@@ -81,6 +82,7 @@ func Default() VMDConfig {
 		RequestTimeout:                24 * time.Hour,
 		ActionTimeout:                 12 * time.Hour,
 		ReconciliationTimeout:         30 * time.Second,
+		ReconciliationInterval:        30 * time.Second,
 		StartupReconciliationTimeout:  30 * time.Second,
 		ImageValidationTimeout:        2 * time.Hour,
 		ImageBuildTimeout:             12 * time.Hour,
@@ -193,6 +195,16 @@ func (c VMDConfig) Validate() error {
 	for _, value := range values[2:] {
 		if value.duration > c.ActionTimeout {
 			return invalidTimeout(value, "no greater than action_timeout ("+c.ActionTimeout.String()+")")
+		}
+	}
+	if c.ReconciliationInterval <= 0 {
+		return &diagnostic.Error{
+			Code: diagnostic.CodeInvalidInput, Summary: "vm daemon configuration is invalid",
+			Fields: []diagnostic.Field{
+				{Label: "setting", Value: "reconciliation_interval"},
+				{Label: "received interval", Value: c.ReconciliationInterval.String()},
+				{Label: "expected", Value: "a duration greater than zero"},
+			},
 		}
 	}
 	if err := ValidateSnapshotMigrationBandwidthMiB(c.SnapshotMigrationBandwidthMiB); err != nil {

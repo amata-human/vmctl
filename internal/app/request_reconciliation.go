@@ -18,6 +18,9 @@ import (
 // requestRecovery owns the ordering and failure boundary for a foreground pass.
 // Resource services retain their operation claims and revalidate saved state.
 type requestRecovery struct {
+	// Daemon requests recover only their targets; background workers own sweeps.
+	// Resource services still validate mutations under their operation claims.
+	daemonManaged  bool
 	store          *state.Store
 	recoverMachine func(context.Context, string) error
 	media          media.Service
@@ -52,6 +55,9 @@ type requestRecoveryDone struct{}
 func (r requestRecovery) before(ctx context.Context, targets recoveryTargets) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if r.daemonManaged {
+		return r.beforeTargets(ctx, targets)
 	}
 	machineIDs := map[string]bool{}
 	networkIDs := map[string]bool{}
@@ -224,6 +230,113 @@ func (r requestRecovery) before(ctx context.Context, targets recoveryTargets) er
 	return runRequestRecovery(ctx, anchors, r.timeout)
 }
 
+// beforeTargets performs focused recovery without constructing a global work
+// inventory. Repair and diagnostic requests must remain available even when
+// saved target intent cannot be replayed.
+func (r requestRecovery) beforeTargets(ctx context.Context, targets recoveryTargets) error {
+	if targets.skipTargetRecovery {
+		return nil
+	}
+	var items []recoveryItem
+	if targets.stack != "" {
+		if err := runRequestRecovery(ctx, []recoveryItem{{true, func(ctx context.Context) error {
+			return r.stacks.ReconcileStack(ctx, targets.stack)
+		}}}, r.timeout); err != nil {
+			return err
+		}
+	}
+	var machines []domain.Machine
+	seenMachines := map[string]bool{}
+	addMachine := func(machine domain.Machine) {
+		if !seenMachines[machine.ID] {
+			seenMachines[machine.ID] = true
+			machines = append(machines, machine)
+		}
+	}
+	for _, target := range targets.machines {
+		var machine domain.Machine
+		var err error
+		if targets.exact {
+			machine, err = r.store.MachineByID(ctx, target)
+		} else {
+			machine, err = r.store.Resolve(ctx, target)
+		}
+		if err != nil {
+			return err
+		}
+		addMachine(machine)
+	}
+	if targets.stack != "" {
+		selected, err := r.store.MachinesByStack(ctx, targets.stack)
+		if err != nil {
+			return err
+		}
+		for _, machine := range selected {
+			addMachine(machine)
+		}
+	}
+	if targets.endpoint.Port != 0 {
+		selected, err := r.store.MachinesByPublicationEndpoint(ctx, targets.endpoint)
+		if err != nil {
+			return err
+		}
+		for _, machine := range selected {
+			addMachine(machine)
+		}
+	}
+	seenVolumes := map[string]bool{}
+	addVolume := func(volume domain.Volume) {
+		if volume.Type == domain.VolumeTypeMedia && volume.Phase != domain.VolumeReady && !seenVolumes[volume.ID] {
+			seenVolumes[volume.ID] = true
+			items = append(items, recoveryItem{true, func(ctx context.Context) error { return r.media.ReconcileVolume(ctx, volume) }})
+		}
+	}
+	for _, target := range targets.volumes {
+		volume, err := r.store.ResolveVolume(ctx, target)
+		if err != nil {
+			return err
+		}
+		addVolume(volume)
+	}
+	for _, machine := range machines {
+		volumes, err := r.store.ListMediaVolumesOwnedByMachine(ctx, machine.ID)
+		if err != nil {
+			return err
+		}
+		for _, volume := range volumes {
+			addVolume(volume)
+		}
+	}
+	for _, machine := range machines {
+		items = append(items, recoveryItem{true, func(ctx context.Context) error { return r.recoverMachine(ctx, machine.ID) }})
+	}
+	// Without a global runtime-discovery pass, other network consumers may
+	// still be uncertain. Validate selected anchors; never reclaim them here.
+	if r.validateAnchor != nil {
+		networks := append([]string(nil), targets.networks...)
+		if targets.link != "" {
+			network, err := r.linkNetwork(ctx, targets.link)
+			if err != nil {
+				return err
+			}
+			networks = append(networks, network.ID)
+		}
+		seenNetworks := map[string]bool{}
+		for _, target := range networks {
+			network, err := r.store.ResolveNetwork(ctx, target)
+			if err != nil {
+				return err
+			}
+			if seenNetworks[network.ID] {
+				continue
+			}
+			seenNetworks[network.ID] = true
+			items = append(items, recoveryItem{true, func(ctx context.Context) error { return r.validateAnchor(ctx, network.ID) }})
+		}
+	}
+	return runRequestRecovery(ctx, items, r.timeout)
+}
+
 func runRequestRecovery(ctx context.Context, items []recoveryItem, timeout time.Duration) error {
 	for _, selected := range []bool{false, true} {
 		for _, item := range items {
@@ -315,6 +428,11 @@ func requestTargets(request any) recoveryTargets {
 // catalog while an outer operation owns resource claims.
 func withRequestRecovery[Q, R any, F ~func(context.Context, Q) (R, error)](r requestRecovery, operation F) F {
 	return withRequestRecoveryPolicy(r, operation, false)
+}
+
+// Observations retain local-mode recovery but never initiate daemon recovery.
+func withRequestObservation[Q, R any, F ~func(context.Context, Q) (R, error)](r requestRecovery, operation F) F {
+	return withRequestRecoveryPolicy(r, operation, r.daemonManaged)
 }
 
 func withRequestRecoveryPolicy[Q, R any, F ~func(context.Context, Q) (R, error)](r requestRecovery, operation F, skipTarget bool) F {

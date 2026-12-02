@@ -80,12 +80,12 @@ func TestRequestsIsolateUnrelatedReconciliationFailures(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					runtimeBackend.observations = 0
 					err := request()
-					targeted := name == "start machine" || name == "list stack"
+					targeted := name == "start machine" || !daemonRequest && name == "list stack"
 					if (err != nil) != targeted {
 						t.Fatalf("targeted=%t error=%v", targeted, err)
 					}
 					wantObservations := 1
-					if name == "inspect machine" || name == "inspect exact machine" {
+					if daemonRequest && name != "start machine" || name == "inspect machine" || name == "inspect exact machine" {
 						wantObservations = 0
 					}
 					if runtimeBackend.observations != wantObservations {

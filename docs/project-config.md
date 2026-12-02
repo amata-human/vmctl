@@ -99,7 +99,13 @@ under the BSD 3-Clause license. Artifact callers use standard Go I/O interfaces.
 ## Machine list output
 
 `vm ps` lists running and frozen machines. Use `vm ps -a` or `vm ps --all`
-to include stopped machines in table, JSON, or quiet output.
+to include stopped machines in table, JSON, or quiet output. Status is read
+from saved state; listing does not synchronously check process liveness or run
+lifecycle recovery. A guest that has just exited may still appear as running.
+Daemon commands also queue asynchronous process-watch refreshes, which can
+detect a missed exit and request recovery before the next periodic sweep.
+The current list response does not wait for that recovery to finish. See
+[Daemon reconciliation interval](#daemon-reconciliation-interval).
 
 The same column configuration applies to `vm machine ls`. Across resource
 groups, use `--format json` for scripts and `--format text` for a human-readable
@@ -137,7 +143,8 @@ Selecting either disk column performs a fresh host-side disk inspection. Other
 text views retain the inexpensive list path. `vm ps --format json` always
 requests the fresh disk observation and emits an object with a `machines`
 array containing the complete machine snapshots; configured text columns do
-not filter JSON.
+not filter JSON. Fresh disk observations do not perform lifecycle recovery or
+make the saved machine status a live process check.
 
 `vm ps -q` remains the stable machine-readable stream of canonical machine IDs
 and ignores the configured text columns. `--quiet` cannot be combined with
@@ -213,6 +220,58 @@ Debug logging includes machine runtime PID-file observations, complete saved
 and observed process identities, lifecycle publication and clearing, machine
 operation claim timing, and reconciliation retries. Host boot IDs and runtime
 paths are included; environment values and guest payload data are not logged.
+
+## Daemon reconciliation interval
+
+The optional `reconciliation.interval` controls how often the daemon queues a
+full background recovery sweep for this project's state directory:
+
+```yaml
+reconciliation:
+  interval: 30s
+```
+
+The default is `30s`, including when the block is empty (`reconciliation: {}`).
+Values use Go duration syntax, such as `750ms`, `30s`, or `2m`, and must be greater than zero; zero does not disable reconciliation.
+Each state directory has its own interval. After editing `.vm.cfg`, run a
+daemon-served command such as `vm ps` to refresh that directory's configuration
+snapshot. The interval is measured from the previous periodic sweep, or from
+first registration when no sweep has run yet. Repeated commands and
+runtime-watch refreshes do not postpone it.
+Sweeps are scheduled on the monitor's polling cadence and can be delayed by
+foreground work; this is not a strict execution deadline. Pending watch refreshes
+and directory sweeps are serviced in arrival order; a frequently due directory
+rejoins behind work already waiting. Individual VM recovery retains priority
+over directory sweeps. Very short intervals increase recovery work; they do not
+make recovery instantaneous.
+
+Startup recovery and process-exit recovery do not wait for this interval.
+Lifecycle requests also recover their selected targets before the operation,
+without running a catalog-wide pass. List and diagnostic requests skip recovery
+and report saved state. If a process-exit watch cannot be registered, `vm ps`
+and `vm inspect` may temporarily report a dead guest as running. Daemon commands
+queue asynchronous watch refreshes before execution and after completion. A
+refresh checks saved process identities and can request machine recovery for
+a missed exit without waiting for the periodic sweep. A later read may therefore
+show the updated state, but reads do not wait for that recovery or guarantee
+that the next response is current. Periodic recovery remains the fallback when
+no command or process-exit notification triggers the relevant work.
+
+Interrupted launches, incomplete media preparation, and pending stack teardowns
+can wait for the next periodic sweep when no target operation or process-exit
+notification triggers the relevant recovery. A machine operation does not cancel
+a saved stack teardown; the background sweep can still remove that stack.
+Repair operations such as force-restart, kill, destroy, and stack down retain
+their own cleanup path so broken intent cannot prevent repair. In-process
+operations outside daemon mode retain synchronous recovery without a background
+timer.
+
+This interval is independent of `timeouts.reconciliation`, which limits how
+long a reconciliation pass may run. It is not bounded by the action or request
+timeouts. Existing project files retain the 30-second interval, and older
+persisted daemon configuration snapshots are upgraded to that default while
+preserving their other settings. This adds request configuration version 6;
+upgrade both client and daemon together and restart `vm-daemon.service`.
 
 ## Daemon timeouts
 

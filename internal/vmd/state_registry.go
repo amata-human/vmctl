@@ -383,6 +383,10 @@ func (r *FileStateRegistry) document() (stateRegistryDocument, error) {
 		}
 		if registration.Configuration.Version == 4 {
 			registration.Configuration.Value.SnapshotMigrationBandwidthMiB = vmdconfig.Default().SnapshotMigrationBandwidthMiB
+			registration.Configuration.Version = 5
+		}
+		if registration.Configuration.Version == 5 {
+			registration.Configuration.Value.ReconciliationInterval = vmdconfig.Default().ReconciliationInterval
 			registration.Configuration.Version = configurationSnapshotVersion
 		}
 		directory := registration.Directory

@@ -17,6 +17,7 @@ func TestConfigurationSnapshotRoundTripsInRequest(t *testing.T) {
 	config := vmdconfig.Default()
 	config.DefaultImageRegistry = "registry.example.com"
 	config.ImageValidationTimeout = 47 * time.Minute
+	config.ReconciliationInterval = 2 * time.Minute
 	config.SnapshotCaptureWorkers = 3
 	config.SnapshotMigrationBandwidthMiB = 512
 	config.Compression.Level = "better"
@@ -39,6 +40,15 @@ func TestConfigurationSnapshotRoundTripsInRequest(t *testing.T) {
 	}
 	if decoded.Value != config {
 		t.Fatalf("request configuration = %#v, want %#v", decoded.Value, config)
+	}
+}
+
+func TestConfigurationSnapshotRejectsPreviousIntervalVersion(t *testing.T) {
+	snapshot := configurationSnapshot{Version: 5, Value: vmdconfig.Default()}
+	err := snapshot.validate()
+	want := "vm daemon configuration version does not match\n  received version: 5\n  expected version: 6\n  hint: restart vm-daemon.service so it uses the same vm executable"
+	if err == nil || err.Error() != want {
+		t.Fatalf("validate() error = %v, want %s", err, want)
 	}
 }
 

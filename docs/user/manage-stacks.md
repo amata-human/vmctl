@@ -49,7 +49,10 @@ vm inspect publish-nginx
 Use `vm stack list` to find registered stacks and their manifest locations.
 `vm stack ps` lists the machines in one stack. `vm ps` lists running and frozen
 machines across the selected state directory. Use `vm ps -a` to include stopped
-machines.
+machines. Status comes from saved state and can briefly lag a process exit.
+Daemon commands queue asynchronous watch refreshes that can trigger recovery;
+the list response does not wait for it. See
+[Daemon reconciliation interval](../project-config.md#daemon-reconciliation-interval).
 
 ## Pause and resume
 

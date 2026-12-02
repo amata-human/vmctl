@@ -47,10 +47,14 @@ func (s *Store) ListVolumes(ctx context.Context) ([]domain.Volume, error) {
 }
 
 func listVolumes(ctx context.Context, r sqlRunner) ([]domain.Volume, error) {
-	rows, err := r.QueryContext(ctx, `SELECT `+volumeColumns+`
+	return queryVolumes(ctx, r, `SELECT `+volumeColumns+`
 FROM volumes v
 `+volumeJoins+`
 ORDER BY v.created_at, v.id`)
+}
+
+func queryVolumes(ctx context.Context, r sqlRunner, query string, args ...any) ([]domain.Volume, error) {
+	rows, err := r.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query volumes: %w", err)
 	}
@@ -321,17 +325,10 @@ func (s *Store) ListMediaVolumes(ctx context.Context, bmcMachineID, targetMachin
 }
 
 func (s *Store) ListMediaVolumesOwnedByMachine(ctx context.Context, machineID string) ([]domain.Volume, error) {
-	volumes, err := s.ListVolumes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]domain.Volume, 0)
-	for _, volume := range volumes {
-		if volume.Type == domain.VolumeTypeMedia && (volume.OwnerBMCMachineID == machineID || volume.OwnerTargetID == machineID) {
-			result = append(result, volume)
-		}
-	}
-	return result, nil
+	return readStore(ctx, s, func(r sqlRunner) ([]domain.Volume, error) {
+		return queryVolumes(ctx, r, `SELECT `+volumeColumns+` FROM volumes v `+volumeJoins+`
+WHERE media.target_machine_id = ? OR bmc_media.bmc_machine_id = ? ORDER BY v.created_at, v.id`, machineID, machineID)
+	})
 }
 
 func (s *Store) InsertMediaVolume(ctx context.Context, bmcMachineID, targetMachineID, volumeID string) (domain.Volume, error) {
