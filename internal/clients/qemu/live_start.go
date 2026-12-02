@@ -385,7 +385,7 @@ func (c *Live) configureOneShotBoot(ctx context.Context, request StartRequest, r
 	}
 	for _, nic := range request.NICs {
 		if nic.LinkDown {
-			if err := c.setLink(ctx, runtime.QMPPath, nic.DeviceID, false); err != nil {
+			if err := c.setLink(ctx, runtime.QMPPath, nic.linkID(), false); err != nil {
 				return err
 			}
 		}

@@ -21,6 +21,24 @@ var yamlLine = regexp.MustCompile(`\bline ([0-9]+)\b`)
 func (vm *VMConfig) UnmarshalYAML(node *yaml.Node) error {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		switch node.Content[i].Value {
+		case "board":
+			board := node.Content[i+1]
+			if board.Kind != yaml.MappingNode {
+				return fmt.Errorf("line %d: board must be a mapping", board.Line)
+			}
+			for j := 0; j < len(board.Content); j += 2 {
+				if board.Content[j].Value == "options" {
+					opts := board.Content[j+1]
+					if opts.Kind != yaml.MappingNode {
+						return fmt.Errorf("line %d: board.options must be a mapping", opts.Line)
+					}
+					for _, entry := range opts.Content {
+						if entry.Tag != "!!str" {
+							return fmt.Errorf("line %d: board.options keys and values must be strings", entry.Line)
+						}
+					}
+				}
+			}
 		case "disk":
 			if value := node.Content[i+1]; value.Kind != yaml.MappingNode {
 				return fmt.Errorf("line %d: disk must be an attachment mapping", value.Line)

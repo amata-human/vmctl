@@ -32,9 +32,7 @@ func TestRuntimeVolumeAttachmentsSurviveReopen(t *testing.T) {
 func TestRuntimeVolumeMigrationDoesNotInventLaunchEvidence(t *testing.T) {
 	dir := t.TempDir()
 	db := openStoreAtMigrationVersion(t, dir, 60)
-	if err := insertMachineRow(t.Context(), db, domain.Machine{ID: "node", Name: "node", State: domain.MachineRunning}); err != nil {
-		t.Fatal(err)
-	}
+	insertPreBoardMachine(t, db, domain.Machine{ID: "node", Name: "node", MachineType: domain.BlueFieldBMCMachine, State: domain.MachineRunning})
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO machine_runtimes(machine_id,generation,phase,pid_file,qmp_path,log_path,boot_id,guest_agent_path,serial_path,namespace_pid) VALUES ('node','generation','running','/pid','/qmp','','','','',0)`); err != nil {
 		t.Fatal(err)
 	}
@@ -44,6 +42,9 @@ func TestRuntimeVolumeMigrationDoesNotInventLaunchEvidence(t *testing.T) {
 	got, err := store.Resolve(t.Context(), "node")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got.BoardType != "" || got.MachineType != domain.BlueFieldBMCMachine {
+		t.Fatal("upgrade changed the board selection")
 	}
 	if got.Runtime == nil || got.Runtime.VolumeAttachments != nil || got.Runtime.Generation != "generation" {
 		t.Fatalf("migrated runtime=%+v", got.Runtime)

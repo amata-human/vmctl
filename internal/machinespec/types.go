@@ -21,6 +21,7 @@ const (
 	FieldStack              Field = "stack"
 	FieldImage              Field = "image"
 	FieldArch               Field = "architecture"
+	FieldBoardType          Field = "board"
 	FieldMachineType        Field = "machine-type"
 	FieldCPUModel           Field = "cpu-model"
 	FieldSMBIOSManufacturer Field = "smbios-manufacturer"
@@ -46,6 +47,7 @@ const (
 )
 
 type Overrides struct {
+	BoardType           string
 	MachineType         string
 	Arch                string
 	CPUModel            string
@@ -104,6 +106,7 @@ type ResolvedMachineSpec struct {
 
 	Image ImageIdentity
 
+	BoardType           string
 	Arch                string
 	MachineType         string
 	CPUModel            string

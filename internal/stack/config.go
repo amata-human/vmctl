@@ -113,6 +113,12 @@ type VMVolumeConfig struct {
 	attachmentName string
 }
 
+// BoardConfig selects a hardware profile and its QEMU machine options.
+type BoardConfig struct {
+	Type    string            `yaml:"type"`
+	Options map[string]string `yaml:"options,omitempty"`
+}
+
 // VMConfig describes a VM declared by a stack. Its stackdiff tags record the
 // effect that changing each normalized field has on an existing guest: none is
 // orchestration-only, reconcile has field-specific behavior, restart preserves
@@ -125,6 +131,7 @@ type VMConfig struct {
 	imageInferred bool                        `yaml:"-"`
 	Arch          string                      `yaml:"arch,omitempty" stackdiff:"recreate"`
 	Accelerator   string                      `yaml:"accelerator,omitempty" stackdiff:"restart"`
+	Board         *BoardConfig                `yaml:"board,omitempty" stackdiff:"recreate"`
 	MachineType   string                      `yaml:"machine_type,omitempty" stackdiff:"restart"`
 	CPUModel      string                      `yaml:"cpu_model,omitempty" stackdiff:"recreate"`
 	SMBIOS        *SMBIOSConfig               `yaml:"smbios,omitempty" stackdiff:"recreate"`

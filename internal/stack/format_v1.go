@@ -285,6 +285,15 @@ func (c Config) decodeV1Machine(name string, original map[string]any, base strin
 		}
 		vm.Firmware = resolvePath(base, vm.Firmware)
 	}
+	if vm.Board != nil {
+		defaults := vm.WithBoardDefaults()
+		if vm.Arch == "" {
+			vm.Arch = defaults.Arch
+		}
+		if vm.Accelerator == "" {
+			vm.Accelerator = "tcg"
+		}
+	}
 	if vm.Arch == "" {
 		vm.Arch = "host"
 	}
@@ -511,6 +520,9 @@ func (c Config) validateV1() error {
 	for _, name := range SortedKeys(c.VMs) {
 		vm := c.VMs[name]
 		path := v1Path("machines", name)
+		if err := vm.validateBoard(); err != nil {
+			return c.v1Problem(path+"/board", err.Error(), nil)
+		}
 		if vm.HasExplicitImageReference() {
 			if _, _, err := RegistryImageReference(vm.Image, vm.ImageBuild != nil); err != nil {
 				return c.v1Problem(path+"/image", "machine image reference is invalid", err)

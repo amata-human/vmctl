@@ -131,3 +131,8 @@ func (c PlatformConstraints) MayAccept(p RequestedPlatform) bool {
 	}
 	return false
 }
+
+// BlueFieldBMCMachine selects the Moonraker peripheral layout on QEMU's AST2600 evaluation board.
+const BlueFieldBMCMachine = "ast2600-evb,accel=tcg"
+
+const BlueFieldBMCBoard = "bluefield3-bmc"

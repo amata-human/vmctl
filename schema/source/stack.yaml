@@ -362,6 +362,16 @@ examples:
 
   - version: "1.0"
     machines:
+      bmc:
+        board:
+          type: bluefield3-bmc
+          options:
+            fmc-model: mx66u51235f
+        image: demo/bmc-writable-flash:latest
+        firmware: ./bluefield3.mtd
+
+  - version: "1.0"
+    machines:
       _node:
         image: demo/host:latest
         arch: aarch64

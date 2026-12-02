@@ -277,9 +277,16 @@ func TestPackagedChipBindingsDoNotUsePCICapacity(t *testing.T) {
 	if _, err := client.Push(t.Context(), ref, []deviceartifact.Bundle{b}, false); err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []struct{ port, arch, address string }{{"left", "amd64", ""}, {"right", "amd64", ""}, {"right", "arm64", ""}, {"right", "amd64", "0000:03:00.0"}} {
+	for _, scenario := range []struct{ port, arch, address, board string }{
+		{port: "left", arch: "amd64"},
+		{port: "right", arch: "amd64"},
+		{port: "right", arch: "arm64"},
+		{port: "right", arch: "amd64", address: "0000:03:00.0"},
+		{port: "left", arch: "arm64", board: domain.BlueFieldBMCBoard},
+		{port: "right", arch: "arm64", board: domain.BlueFieldBMCBoard},
+	} {
 		port := scenario.port
-		t.Run(port+"/"+scenario.arch+"/"+scenario.address, func(t *testing.T) {
+		t.Run(port+"/"+scenario.arch+"/"+scenario.address+"/"+scenario.board, func(t *testing.T) {
 			runtime, err := NewRuntimeFactory(RuntimeDependencies{HostArchitecture: "amd64"})(t.Context(), Scope{StateDir: t.TempDir()})
 			if err != nil {
 				t.Fatal(err)
@@ -290,11 +297,15 @@ func TestPackagedChipBindingsDoNotUsePCICapacity(t *testing.T) {
 				}
 			})
 			runtime.DevicePackages.Registry, runtime.DevicePackages.Platform = client, b.Metadata.Platform
-			if err := runtime.Devices.Store.AddImage(t.Context(), domain.Image{ID: "base-id", Tag: "base", Hash: "sha256:base", Current: true, Arch: scenario.arch, CPUs: 1, MemoryMiB: 512}); err != nil {
+			if err := runtime.Devices.Store.AddImage(t.Context(), domain.Image{ID: "base-id", Tag: "base", Hash: "sha256:base", Current: true, Arch: scenario.arch, VirtualSizeBytes: 128 << 20, CPUs: 1, MemoryMiB: 512}); err != nil {
 				t.Fatal(err)
 			}
 			config := vmstack.Config{Version: vmstack.FormatVersionV5, Name: "lab", Devices: map[string]vmstack.DeviceConfig{}, VMs: map[string]vmstack.VMConfig{}}
 			vm := vmstack.VMConfig{Image: "base", Arch: scenario.arch, Devices: map[string]vmstack.VMDeviceConfig{}}
+			if scenario.board != "" {
+				vm.Board = &vmstack.BoardConfig{Type: scenario.board}
+				vm.Firmware = "/lab/boot.mtd"
+			}
 			for i := range 14 {
 				id := fmt.Sprintf("device%d", i)
 				config.Devices[id] = vmstack.DeviceConfig{Image: ref.Name()}
@@ -310,7 +321,12 @@ func TestPackagedChipBindingsDoNotUsePCICapacity(t *testing.T) {
 				t.Fatalf("capacity checked before resolving interfaces: %v", err)
 			}
 			plan, err := runtime.Stacks.PrepareUp(t.Context(), StackUpRequest{Config: config})
-			if port != "left" && scenario.address != "" {
+			if scenario.board != "" && port == "left" {
+				want := "device port requires a native PCI function, which this guest platform does not support\n  VM: node\n  board: bluefield3-bmc\n  architecture: aarch64\n  binding: device0\n  device: device0\n  port: left"
+				if err == nil || err.Error() != want {
+					t.Fatalf("error=%v; want %s", err, want)
+				}
+			} else if port != "left" && scenario.address != "" {
 				want := "power-only device port cannot have a PCI address\n  VM: node\n  attachment: device0\n  hint: omit pci_address from the power-only attachment"
 				if err == nil || err.Error() != want {
 					t.Fatalf("error=%v; want %s", err, want)

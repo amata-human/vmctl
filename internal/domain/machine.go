@@ -61,6 +61,7 @@ type Machine struct {
 	Disk                 *MachineDisk       `json:"disk,omitempty"`
 	ConfigDrivePath      string             `json:"config_drive_path,omitempty"`
 	Arch                 string             `json:"arch"`
+	BoardType            string             `json:"board_type,omitempty"`
 	MachineType          string             `json:"machine_type,omitempty"`
 	CPUModel             string             `json:"cpu_model,omitempty"`
 	SMBIOSManufacturer   string             `json:"smbios_manufacturer,omitempty"`

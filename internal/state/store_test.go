@@ -160,7 +160,7 @@ func TestStoreMachineByIDReadsOnlyAnExactCanonicalID(t *testing.T) {
 	store := MustNew(t.TempDir())
 	t.Cleanup(func() { closeTestResource(t, store) })
 	machine := domain.Machine{
-		ID: "bb000000-0000-4000-8000-000000000000", Name: "node",
+		ID: "bb000000-0000-4000-8000-000000000000", Name: "node", BoardType: domain.BlueFieldBMCBoard,
 		State: domain.MachineStopped, CreatedAt: time.Now(), Env: map[string]string{"ROLE": "worker"},
 	}
 	if err := store.Add(t.Context(), machine); err != nil {
@@ -170,7 +170,7 @@ func TestStoreMachineByIDReadsOnlyAnExactCanonicalID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != machine.ID || got.Name != machine.Name || got.Env["ROLE"] != "worker" {
+	if got.BoardType != machine.BoardType || got.ID != machine.ID || got.Name != machine.Name || got.Env["ROLE"] != "worker" {
 		t.Fatalf("MachineByID() = %#v, want hydrated machine %#v", got, machine)
 	}
 	if _, err := store.MachineByID(t.Context(), machine.Name); !errors.Is(err, identifier.ErrNotFound) {
@@ -367,14 +367,27 @@ func TestPortPublicationsPersistAndReserveHostPort(t *testing.T) {
 	}
 }
 
+// Seed the machine layout used before migration 67 added board_type.
+func insertPreBoardMachine(t *testing.T, db *sql.DB, machine domain.Machine) {
+	t.Helper()
+	execMediaSQL(t, db, `INSERT INTO machines
+(id,name,image,backing_image_hash,disk_path,arch,machine_type,cpu_model,
+smbios_manufacturer,smbios_product,smbios_serial,nic_model,firmware,cpus,
+memory_mib,allow_egress,boot_once_network,vsock_cid,ssh_user,state,created_at,
+stack,config_drive_path)
+VALUES (?,?,'','','','aarch64',?,'','','','','','',2,1024,?,0,0,'vm',?,
+'2026-11-04T00:00:00Z','','')`, machine.ID, machine.Name, machine.MachineType, machine.AllowEgress, machine.State)
+}
+
 func TestUpgradePublishesUDPAlongsidePreexistingTCP(t *testing.T) {
 	dir := t.TempDir()
 	previous := openStoreAtMigrationVersion(t, dir, 64)
 	tcp := domain.PortPublication{ListenAddress: "127.0.0.1", HostPort: 1053, GuestPort: 53, Protocol: "tcp"}
 	machine := domain.Machine{ID: "dns-id", Name: "dns", AllowEgress: true, Publications: []domain.PortPublication{tcp}, State: domain.MachineStopped}
-	if err := insertMachine(t.Context(), previous, machine); err != nil {
-		t.Fatal(err)
-	}
+	insertPreBoardMachine(t, previous, machine)
+	execMediaSQL(t, previous, `INSERT INTO machine_port_publications
+(machine_id, listen_address, host_port, guest_port, protocol) VALUES (?, ?, ?, ?, ?)`,
+		machine.ID, tcp.ListenAddress, tcp.HostPort, tcp.GuestPort, tcp.Protocol)
 	if err := previous.Close(); err != nil {
 		t.Fatal(err)
 	}

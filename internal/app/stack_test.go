@@ -13,6 +13,7 @@ import (
 
 	"github.com/NVIDIA/vmctl/internal/acceleration"
 	"github.com/NVIDIA/vmctl/internal/backend"
+	"github.com/NVIDIA/vmctl/internal/diagnostic"
 	"github.com/NVIDIA/vmctl/internal/domain"
 	"github.com/NVIDIA/vmctl/internal/guestenv"
 	"github.com/NVIDIA/vmctl/internal/machinespec"
@@ -160,5 +161,42 @@ func TestStackBuildReturnsCompletedImagesBeforeFailure(t *testing.T) {
 	}
 	if len(response.Images) != 1 || response.Images[0].Tag != "demo/first" {
 		t.Fatalf("Build() response = %#v", response)
+	}
+}
+
+func TestBlueFieldBoardStackPlan(t *testing.T) {
+	dir := t.TempDir()
+	app, err := NewRuntimeFactory(RuntimeDependencies{HostArchitecture: "amd64"})(t.Context(), Scope{StateDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := app.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	store := state.MustNew(dir)
+	defer store.Close()
+	img := domain.Image{ID: "flash-id", Tag: "lab/flash", Hash: "sha256:flash", Arch: "aarch64", VirtualSizeBytes: 128 << 20, Current: true}
+	if err := store.AddImage(t.Context(), img); err != nil {
+		t.Fatal(err)
+	}
+	cfg := vmstack.Config{Version: vmstack.FormatVersionV6, Name: "trial", VMs: map[string]vmstack.VMConfig{"bmc": {Board: &vmstack.BoardConfig{Type: "bluefield3-bmc"}, Firmware: "/lab/firmware.mtd", Image: img.Tag}}}
+	plan, err := app.Stacks.PrepareUp(t.Context(), StackUpRequest{Config: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := plan.request.Machines["bmc"].Spec
+	if got.BoardType != domain.BlueFieldBMCBoard || got.MachineType != domain.BlueFieldBMCMachine || got.Arch != "aarch64" || got.MemoryMiB != 1024 || got.CPUs != 2 || got.Firmware != "/lab/firmware.mtd" {
+		t.Fatalf("unexpected board spec: %+v", got)
+	}
+}
+
+func TestBlueFieldFlashSizeDiagnostic(t *testing.T) {
+	vm := vmstack.VMConfig{Board: &vmstack.BoardConfig{Type: domain.BlueFieldBMCBoard}}
+	_, err := (stackApplication{}).resolveMachineSpec(t.Context(), vmstack.Config{}, "bmc", vm, "machine-id", &domain.Image{VirtualSizeBytes: 1024}, nil, nil)
+	want := "writable board flash image has the wrong size\n  machine: bmc\n  board: bluefield3-bmc\n  expected bytes: 134217728\n  actual bytes: 1024"
+	if !diagnostic.IsCode(err, diagnostic.CodeInvalidInput) || err.Error() != want {
+		t.Fatalf("unexpected flash diagnostic: %v", err)
 	}
 }

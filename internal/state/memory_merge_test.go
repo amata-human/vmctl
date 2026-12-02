@@ -40,9 +40,7 @@ func TestMemoryMergeSettingPersistsAndCanBeCleared(t *testing.T) {
 func TestMemoryMergeMigrationKeepsMergingAllowed(t *testing.T) {
 	dir := t.TempDir()
 	db := openStoreAtMigrationVersion(t, dir, 65)
-	if err := insertMachineRow(t.Context(), db, domain.Machine{ID: "host", Name: "host", State: domain.MachineStopped}); err != nil {
-		t.Fatal(err)
-	}
+	insertPreBoardMachine(t, db, domain.Machine{ID: "host", Name: "host", State: domain.MachineStopped})
 	closeTestResource(t, db)
 	store := MustNew(dir)
 	t.Cleanup(func() { closeTestResource(t, store) })

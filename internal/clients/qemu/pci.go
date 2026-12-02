@@ -5,6 +5,7 @@ package qemu
 import (
 	"fmt"
 	"github.com/NVIDIA/vmctl/internal/architecture"
+	"github.com/NVIDIA/vmctl/internal/domain"
 	"runtime"
 	"strconv"
 
@@ -36,6 +37,11 @@ func PlanHardware(request StartRequest) (StartRequest, error) {
 	return planHardwareForHost(request, runtime.GOARCH)
 }
 func planHardwareForHost(request StartRequest, host string) (StartRequest, error) {
+	if request.BoardType == domain.BlueFieldBMCBoard {
+		request.Hardware = nil
+		request.GuestAgent = false
+		return request, nil
+	}
 	if host == "" {
 		host = runtime.GOARCH
 	}

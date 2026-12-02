@@ -52,7 +52,7 @@ func scanMachine(row scanner) (domain.Machine, error) {
 	var state, createdAt string
 	err := row.Scan(
 		&machine.ID, &machine.Name, &machine.Image, &backingImageID, &machine.BackingImageHash,
-		&machine.DiskPath, &machine.Arch,
+		&machine.DiskPath, &machine.Arch, &machine.BoardType,
 		&machine.MachineType, &machine.CPUModel, &machine.SMBIOSManufacturer, &machine.SMBIOSProduct, &machine.SMBIOSSerial, &machine.NICModel,
 		&machine.Firmware, &machine.CPUs, &machine.MemoryMiB,
 		&allowEgress, &bootOnce, &machine.VsockCID,

@@ -101,6 +101,7 @@ type NICBackendCleaner interface {
 }
 
 type StartRequest struct {
+	BoardType           string
 	QEMU                *domain.QEMURuntime
 	Hardware            *pciplan.Layout
 	RestoreExecution    string

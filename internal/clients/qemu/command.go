@@ -36,7 +36,17 @@ func commandForHost(request StartRequest, qemuRuntime Runtime, hostArchitecture 
 	return commandForHostKVM(request, qemuRuntime, hostArchitecture, true)
 }
 
+func (nic NIC) linkID() string {
+	if nic.DeviceID != "" {
+		return nic.DeviceID
+	}
+	return "nic-device-" + strconv.Itoa(nic.Slot)
+}
+
 func commandForHostKVM(request StartRequest, qemuRuntime Runtime, hostArchitecture string, kvmAvailable bool) (string, []string, error) {
+	if request.BoardType == domain.BlueFieldBMCBoard {
+		return blueFieldBMCCommand(request, qemuRuntime)
+	}
 	if err := domain.ValidateDiskController(request.Name, "primary disk", request.Disk.Controller); err != nil {
 		return "", nil, err
 	}
@@ -297,10 +307,7 @@ func commandForHostKVM(request StartRequest, qemuRuntime Runtime, hostArchitectu
 				backendID += "-" + strconv.Itoa(index)
 			}
 		}
-		deviceID := nic.DeviceID
-		if deviceID == "" {
-			deviceID = "nic-device-" + strconv.Itoa(nic.Slot)
-		}
+		deviceID := nic.linkID()
 		device := nicModel + ",id=" + deviceID + placements[nicIdentity(nic)] + ",netdev=" + backendID
 		if nic.MAC != "" {
 			device += ",mac=" + nic.MAC

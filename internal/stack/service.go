@@ -590,6 +590,8 @@ func machineDriftLabel(field machinespec.Field) string {
 		return "machine configuration"
 	case machinespec.FieldImage:
 		return "image"
+	case machinespec.FieldBoardType:
+		return "board type"
 	case machinespec.FieldArch:
 		return "architecture"
 	case machinespec.FieldMachineType:

@@ -17,6 +17,14 @@ func MachineTypeFamily(machineType string) string {
 	return name
 }
 
+// SupportsNativePCI reports whether vmctl can attach native PCI functions to
+// this guest platform. An omitted machine uses the architecture's default.
+func SupportsNativePCI(arch, machineType string) bool {
+	family := MachineTypeFamily(machineType)
+	return (arch == "x86_64" && (family == "" || family == "q35")) ||
+		(arch == "aarch64" && (family == "" || family == "virt"))
+}
+
 func IsQ35(machineType string) bool {
 	family := MachineTypeFamily(machineType)
 	return family == "" || family == "q35"

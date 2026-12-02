@@ -44,7 +44,7 @@ func (s stackApplication) stackPackageSelections(config vmstack.Config, machines
 		if host == "" {
 			host = runtime.GOARCH
 		}
-		arch, err := architecture.Resolve(vm.Arch, host)
+		arch, err := architecture.Resolve(vm.WithBoardDefaults().Arch, host)
 		if err != nil {
 			return nil, stackPackageFailure(config, "firmware", vm.FirmwareImage.Image, "guest architecture is invalid", err)
 		}
@@ -100,7 +100,7 @@ func (s stackApplication) pullStackPackages(ctx context.Context, config vmstack.
 		transfer.Digest = entry.Digest
 		response.Packages = append(response.Packages, transfer)
 		for _, machine := range selection.machines {
-			if err := firmwareartifact.CheckRequestedGuest(entry.Metadata, selection.arch, config.VMs[machine].MachineType); err != nil {
+			if err := firmwareartifact.CheckRequestedGuest(entry.Metadata, selection.arch, config.VMs[machine].WithBoardDefaults().MachineType); err != nil {
 				return stackPackageFailure(config, selection.kind, selection.ref.Name(), "is incompatible with machine "+machine, err)
 			}
 		}

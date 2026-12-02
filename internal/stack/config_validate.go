@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -96,6 +97,9 @@ func (c Config) Validate() error {
 	buildOwners := make(map[string]string)
 	for _, name := range SortedKeys(c.VMs) {
 		vm := c.VMs[name]
+		if err := vm.validateBoard(); err != nil {
+			return fmt.Errorf("VM %q: %w", name, err)
+		}
 		if err := domain.ValidateDiskController(name, "primary disk", vm.Disk.Controller); err != nil {
 			return err
 		}
@@ -341,4 +345,71 @@ func validateNetboot(name string, vm VMConfig) error {
 		return fmt.Errorf("VM %q netboot.protocols %v requires firmware", name, protocols)
 	}
 	return nil
+}
+
+var boardOptionKey = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]*$`)
+
+func (vm VMConfig) validateBoard() error {
+	if vm.Board == nil {
+		return nil
+	}
+	if vm.Board.Type != domain.BlueFieldBMCBoard {
+		return fmt.Errorf("unknown board %q", vm.Board.Type)
+	}
+	for _, key := range SortedKeys(vm.Board.Options) {
+		if !boardOptionKey.MatchString(key) || key == "accel" || key == "type" {
+			return fmt.Errorf("invalid or reserved board.options key %q", key)
+		}
+		if strings.ContainsRune(vm.Board.Options[key], 0) {
+			return fmt.Errorf("board.options value for %q contains NUL", key)
+		}
+	}
+	if vm.Firmware == "" && vm.FirmwareImage == nil {
+		return errors.New("bluefield3-bmc requires boot flash in firmware")
+	}
+	switch {
+	case vm.MachineType != "":
+		return errors.New("bluefield3-bmc supplies machine_type; omit machine_type")
+	case vm.CPUModel != "":
+		return errors.New("bluefield3-bmc supplies cpu_model; omit cpu_model")
+	case vm.Arch != "" && vm.Arch != "aarch64" && vm.Arch != "arm64":
+		return fmt.Errorf("bluefield3-bmc requires arch aarch64, got %q", vm.Arch)
+	case vm.Accelerator != "" && vm.Accelerator != "tcg":
+		return fmt.Errorf("bluefield3-bmc requires accelerator tcg, got %q", vm.Accelerator)
+	case vm.MemoryMiB != 0 && vm.MemoryMiB != 1024:
+		return fmt.Errorf("bluefield3-bmc requires memory_mib 1024, got %d", vm.MemoryMiB)
+	case vm.CPUs != 0 && vm.CPUs != 2:
+		return fmt.Errorf("bluefield3-bmc requires cpus 2, got %d", vm.CPUs)
+	case len(vm.NICs) > 1:
+		return fmt.Errorf("bluefield3-bmc supports at most one management NIC, got %d", len(vm.NICs))
+	case len(vm.NICs) > 0 && vm.AllowEgress:
+		return errors.New("bluefield3-bmc cannot combine a management NIC with host egress")
+	}
+	for _, option := range []struct {
+		name string
+		set  bool
+	}{
+		{"nic_model", vm.NICModel != ""}, {"tpm", vm.TPM != nil}, {"hugetlb_backed", vm.HugetlbBacked},
+		{"wait_ready", vm.WaitReady}, {"volumes", len(vm.Volumes) > 0},
+		{"netboot", vm.Netboot != nil}, {"disk.controller", vm.Disk.Controller != ""}, {"smbios", vm.SMBIOS != nil},
+	} {
+		if option.set {
+			return fmt.Errorf("bluefield3-bmc does not support %s", option.name)
+		}
+	}
+	return nil
+}
+
+// WithBoardDefaults resolves the platform used by image, firmware and machine selection.
+func (vm VMConfig) WithBoardDefaults() VMConfig {
+	if vm.Board != nil && vm.Board.Type == domain.BlueFieldBMCBoard {
+		vm.Arch = "aarch64"
+		vm.MachineType = domain.BlueFieldBMCMachine
+		for _, key := range SortedKeys(vm.Board.Options) {
+			vm.MachineType += "," + key + "=" + strings.ReplaceAll(vm.Board.Options[key], ",", ",,")
+		}
+		vm.CPUs = 2
+		vm.MemoryMiB = 1024
+	}
+	return vm
 }

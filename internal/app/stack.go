@@ -474,22 +474,18 @@ func (s stackApplication) prepareUp(ctx context.Context, request StackUpRequest)
 			Spec: spec, Image: image, Accelerator: accelerator, WaitReady: vm.WaitReady, ReadyTimeout: vm.ReadyTimeout,
 		}
 		resolvedMachine := plan.request.Machines[name]
-		board := domain.MachineTypeFamily(spec.MachineType)
-		supportsNativeController := (spec.Arch == "x86_64" && (board == "" || board == "q35")) || (spec.Arch == "aarch64" && (board == "" || board == "virt"))
 		for _, binding := range vmstack.SortedKeys(vm.Devices) {
 			configured := vm.Devices[binding]
 			d := devices[configured.Source]
 			layout := d.Descriptor.Ports[configured.Port]
 			if layout.UsesUSB(d.Parameters) {
 				fields := []diagnostic.Field{{Label: "VM", Value: name}, {Label: "board", Value: spec.MachineType}, {Label: "attachment", Value: binding}, {Label: "port", Value: configured.Port}}
-				if !supportsNativeController {
+				if spec.BoardType != domain.BlueFieldBMCBoard && !domain.SupportsNativePCI(spec.Arch, spec.MachineType) {
 					return plan, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "board cannot attach the requested native USB peripheral", Fields: fields}
 				}
 				if configured.PCIAddress != "" {
 					return plan, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "USB port cannot have a PCI address", Fields: fields}
 				}
-			} else if !layout.Chip && !supportsNativeController {
-				return plan, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "native PCI devices require x86_64 q35 or aarch64 virt guests"}
 			}
 			if configured.Network != "" && !d.Descriptor.Ports[configured.Port].Network {
 				return plan, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "device port does not support a network uplink", Fields: []diagnostic.Field{{Label: "VM", Value: name}, {Label: "attachment", Value: binding}, {Label: "port", Value: configured.Port}}}
@@ -500,6 +496,14 @@ func (s stackApplication) prepareUp(ctx context.Context, request StackUpRequest)
 					Hint:   "omit pci_address from the power-only attachment"}
 			}
 			if !d.Descriptor.Ports[configured.Port].Chip {
+				if !layout.UsesUSB(d.Parameters) && !domain.SupportsNativePCI(spec.Arch, spec.MachineType) {
+					board := spec.BoardType
+					if board == "" {
+						board = domain.MachineTypeFamily(spec.MachineType)
+					}
+					return plan, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "device port requires a native PCI function, which this guest platform does not support",
+						Fields: []diagnostic.Field{{Label: "VM", Value: name}, {Label: "board", Value: board}, {Label: "architecture", Value: spec.Arch}, {Label: "binding", Value: binding}, {Label: "device", Value: configured.Source}, {Label: "port", Value: configured.Port}}}
+				}
 				if err := s.config.Devices.CheckImageGuest(ctx, d, domain.Machine{Arch: spec.Arch, MachineType: spec.MachineType}); err != nil {
 					return plan, err
 				}
@@ -613,13 +617,22 @@ func (s stackApplication) resolveMachineSpec(ctx context.Context, config vmstack
 	if vm.SMBIOS != nil {
 		smbios = *vm.SMBIOS
 	}
+	vm = vm.WithBoardDefaults()
+	var boardType string
+	if vm.Board != nil {
+		boardType = vm.Board.Type
+		if image.VirtualSizeBytes != 128<<20 {
+			return machinespec.ResolvedMachineSpec{}, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "writable board flash image has the wrong size",
+				Fields: []diagnostic.Field{{Label: "machine", Value: name}, {Label: "board", Value: boardType}, {Label: "expected bytes", Value: "134217728"}, {Label: "actual bytes", Value: fmt.Sprint(image.VirtualSizeBytes)}}}
+		}
+	}
 	return machinespec.Resolve(machinespec.Input{
 		ID: machineID, Name: name, Stack: config.Name, Source: machinespec.SourceStack,
 		VsockCID: vsock.CIDForID(machineID), HostArchitecture: s.config.HostArchitecture,
 		Image: image, ImageSource: machinespec.SourceStack,
 		NICs: nics, Publications: publications,
 		Overrides: machinespec.Overrides{
-			Arch: vm.Arch, MachineType: vm.MachineType, CPUModel: vm.CPUModel, NICModel: vm.NICModel, Disk: domain.DiskAttachment{Controller: vm.Disk.Controller}, SMBIOSManufacturer: smbios.Manufacturer, SMBIOSProduct: smbios.Product, SMBIOSSerial: smbios.Serial, Firmware: vm.Firmware, NetbootProtocols: vm.NetbootProtocols(), CPUs: vm.CPUs, MemoryMiB: vm.MemoryMiB, HugetlbBacked: vm.HugetlbBacked, MemoryMergeDisabled: vm.MemoryMerge != nil && !*vm.MemoryMerge, TPM: vm.TPM != nil, AllowEgress: vm.AllowEgress,
+			BoardType: boardType, Arch: vm.Arch, MachineType: vm.MachineType, CPUModel: vm.CPUModel, NICModel: vm.NICModel, Disk: domain.DiskAttachment{Controller: vm.Disk.Controller}, SMBIOSManufacturer: smbios.Manufacturer, SMBIOSProduct: smbios.Product, SMBIOSSerial: smbios.Serial, Firmware: vm.Firmware, NetbootProtocols: vm.NetbootProtocols(), CPUs: vm.CPUs, MemoryMiB: vm.MemoryMiB, HugetlbBacked: vm.HugetlbBacked, MemoryMergeDisabled: vm.MemoryMerge != nil && !*vm.MemoryMerge, TPM: vm.TPM != nil, AllowEgress: vm.AllowEgress,
 			Environment: environment, ProbeOverride: probeOverride, Source: machinespec.SourceStack,
 		},
 	})
@@ -880,7 +893,7 @@ func (s stackApplication) prepareFirmwareBuild(ctx context.Context, request Stac
 		if host == "" {
 			host = "x86_64"
 		}
-		arch, err := architecture.Resolve(vm.Arch, host)
+		arch, err := architecture.Resolve(vm.WithBoardDefaults().Arch, host)
 		if err != nil {
 			return &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "firmware guest architecture is invalid", Cause: err}
 		}

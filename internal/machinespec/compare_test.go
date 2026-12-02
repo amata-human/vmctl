@@ -4,6 +4,7 @@
 package machinespec
 
 import (
+	"maps"
 	"reflect"
 	"testing"
 
@@ -87,8 +88,18 @@ func persistedMachine(spec ResolvedMachineSpec) domain.Machine {
 		CPUs: spec.CPUs, MemoryMiB: spec.MemoryMiB, NICModel: spec.NICModel, Firmware: spec.Firmware,
 		NICs: append([]domain.MachineNIC(nil), spec.NICs...), AllowEgress: spec.AllowEgress,
 		Publications:    append([]domain.PortPublication(nil), spec.Publications...),
-		Env:             map[string]string{"TOKEN": spec.Environment["TOKEN"]},
+		Env:             maps.Clone(spec.Environment),
 		BootOnceNetwork: spec.BootOnceNetwork, VsockCID: spec.VsockCID, SSHUser: spec.SSHUser,
 		ImageProbes: spec.ImageProbes, ProbeOverride: spec.ProbeOverride, Probes: spec.Probes,
+	}
+}
+
+func TestChangingBoardOptionsRequiresBoardRecreation(t *testing.T) {
+	spec := ResolvedMachineSpec{BoardType: domain.BlueFieldBMCBoard, MachineType: domain.BlueFieldBMCMachine + ",fmc-model=new"}
+	machine := persistedMachine(spec)
+	machine.BoardType = spec.BoardType
+	machine.MachineType = domain.BlueFieldBMCMachine + ",fmc-model=old"
+	if got := MachineDifferences(spec, machine); !reflect.DeepEqual(got, []Field{FieldBoardType}) {
+		t.Fatalf("board option drift = %v, want only board", got)
 	}
 }

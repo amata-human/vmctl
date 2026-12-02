@@ -141,7 +141,11 @@ func (m Metadata) Validate() error {
 	if m.Libc.Name != "glibc" || !libcVersion.MatchString(m.Libc.MinimumVersion) {
 		return Invalid("device package requires a minimum glibc version", nil)
 	}
-	if !validGuestPlatforms(m.GuestArchitectures, m.GuestMachines) {
+	machines := slices.Clone(m.GuestMachines)
+	if i := slices.Index(machines, "ast2600-evb"); i >= 0 && m.Device.HasUSBEndpoint() && slices.Contains(m.GuestArchitectures, "aarch64") {
+		machines = slices.Delete(machines, i, i+1)
+	}
+	if !validGuestPlatforms(m.GuestArchitectures, machines) {
 		return Invalid("device package requires x86_64 q35 or aarch64 virt guest platforms without duplicates", nil)
 	}
 	if err := ValidateDescriptor(m.Device); err != nil {

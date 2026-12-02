@@ -391,7 +391,7 @@ func (s stackApplication) checkImageArchitectures(config vmstack.Config, machine
 		host = architecture.X86_64
 	}
 	for _, machine := range machines {
-		selected, err := architecture.Resolve(config.VMs[machine].Arch, host)
+		selected, err := architecture.Resolve(config.VMs[machine].WithBoardDefaults().Arch, host)
 		if err != nil {
 			return stackImageFailure(config, image.Tag, []string{machine}, "architecture selection is invalid", err, "")
 		}

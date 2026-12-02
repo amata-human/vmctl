@@ -113,11 +113,15 @@ func (s *Service) Build(ctx context.Context, request BuildRequest) (_ devicearti
 	if descriptor.HasUSBEndpoint() && !hasUSBEndpoint(library) {
 		return deviceartifact.Entry{}, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "device declares a USB endpoint but its library lacks USB endpoint ABI 1"}
 	}
+	machines := []string{"q35", "virt"}
+	if descriptor.HasUSBEndpoint() {
+		machines = append(machines, "ast2600-evb")
+	}
 	b, err := deviceregistry.Encode(deviceartifact.Bundle{Library: library, Metadata: deviceartifact.Metadata{
 		Schema: deviceartifact.Schema, Name: descriptor.Name, Version: version, Platform: s.Platform,
 		Runtime:            deviceartifact.Runtime{NativeABI: 2, Frontend: deviceartifact.NativeFrontend(descriptor), QEMU: []string{native.QEMUVersion}},
 		Libc:               deviceartifact.Libc{Name: "glibc", MinimumVersion: libc},
-		GuestArchitectures: []string{"x86_64", "aarch64"}, GuestMachines: []string{"q35", "virt"},
+		GuestArchitectures: []string{"x86_64", "aarch64"}, GuestMachines: machines,
 		Device:  descriptor,
 		Library: deviceartifact.Library{Digest: deviceartifact.Digest(library), Size: int64(len(library))},
 	}}, s.Compression)
