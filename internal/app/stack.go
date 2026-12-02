@@ -475,19 +475,22 @@ func (s stackApplication) prepareUp(ctx context.Context, request StackUpRequest)
 		}
 		resolvedMachine := plan.request.Machines[name]
 		board := domain.MachineTypeFamily(spec.MachineType)
-		pciCount := 0
-		for _, attachment := range vm.Devices {
-			if !devices[attachment.Source].Descriptor.Ports[attachment.Port].Chip {
-				pciCount++
-			}
-		}
-
-		if pciCount != 0 && !((spec.Arch == "x86_64" && (board == "" || board == "q35")) || (spec.Arch == "aarch64" && (board == "" || board == "virt"))) {
-			return plan, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "native PCI devices require x86_64 q35 or aarch64 virt guests"}
-		}
+		supportsNativeController := (spec.Arch == "x86_64" && (board == "" || board == "q35")) || (spec.Arch == "aarch64" && (board == "" || board == "virt"))
 		for _, binding := range vmstack.SortedKeys(vm.Devices) {
 			configured := vm.Devices[binding]
 			d := devices[configured.Source]
+			layout := d.Descriptor.Ports[configured.Port]
+			if layout.UsesUSB(d.Parameters) {
+				fields := []diagnostic.Field{{Label: "VM", Value: name}, {Label: "board", Value: spec.MachineType}, {Label: "attachment", Value: binding}, {Label: "port", Value: configured.Port}}
+				if !supportsNativeController {
+					return plan, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "board cannot attach the requested native USB peripheral", Fields: fields}
+				}
+				if configured.PCIAddress != "" {
+					return plan, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "USB port cannot have a PCI address", Fields: fields}
+				}
+			} else if !layout.Chip && !supportsNativeController {
+				return plan, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "native PCI devices require x86_64 q35 or aarch64 virt guests"}
+			}
 			if configured.Network != "" && !d.Descriptor.Ports[configured.Port].Network {
 				return plan, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "device port does not support a network uplink", Fields: []diagnostic.Field{{Label: "VM", Value: name}, {Label: "attachment", Value: binding}, {Label: "port", Value: configured.Port}}}
 			}

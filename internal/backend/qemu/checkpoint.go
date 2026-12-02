@@ -36,7 +36,7 @@ func (b *Backend) setDevicesFrozen(ctx context.Context, machine domain.Machine, 
 		if layout.Chip {
 			continue
 		}
-		if !layout.Checkpoint {
+		if layout.UsesUSB(d.Parameters) || !layout.Checkpoint {
 			if frozen {
 				return &diagnostic.Error{Code: diagnostic.CodeUnavailable, Summary: "native device does not support checkpoints"}
 			}

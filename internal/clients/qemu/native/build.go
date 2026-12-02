@@ -97,6 +97,15 @@ func (b Builder) Verify(ctx context.Context, prefix string) error {
 		if !strings.Contains(text, "vmctl-pci options:") || !strings.Contains(text, "library") || !strings.Contains(text, "config") || !strings.Contains(text, "bar0-size") {
 			return &diagnostic.Error{Code: diagnostic.CodeUnavailable, Summary: "native QEMU frontend is unavailable", Fields: []diagnostic.Field{{Label: "executable", Value: executable}}, Hint: "rerun 'sudo vm host setup --apply --native-devices'"}
 		}
+		probeCtx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		data, err = output(probeCtx, subprocess.Spec{Operation: "inspect native USB frontend", Executable: executable, Arguments: []string{"-machine", "none", "-device", "vmctl-usb-endpoint,help"}, CaptureOutput: true})
+		cancel()
+		if err != nil {
+			return failure("native USB frontend could not be inspected", executable, err)
+		}
+		if !strings.Contains(string(data), "vmctl-usb-endpoint options:") || !strings.Contains(string(data), "socket") {
+			return &diagnostic.Error{Code: diagnostic.CodeUnavailable, Summary: "native USB frontend is unavailable", Fields: []diagnostic.Field{{Label: "executable", Value: executable}}, Hint: "rerun 'sudo vm host setup --apply --native-devices'"}
+		}
 	}
 	return nil
 }

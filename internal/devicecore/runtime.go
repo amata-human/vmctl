@@ -135,6 +135,33 @@ func OpenDeclared(path string, factory func(string, device.Peers, device.VMD, *d
 }
 
 func OpenParameterized(path string, factory func(string, device.Peers, device.VMD, *device.PCIInterface, map[string]string) (device.Model, error)) (_ *Instance, returnErr error) {
+	var model device.Model
+	instance, err := openConfiguration(path, func(port string, peers device.Peers, vmd device.VMD, expected *device.PCIInterface, parameters map[string]string) error {
+		var err error
+		model, err = factory(port, peers, vmd, expected, parameters)
+		if model == nil && err == nil {
+			return errors.New("device factory returned no model")
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	instance.Model = model
+	return instance, nil
+}
+
+// OpenEndpoint opens the same per-attachment services for a non-PCI frontend.
+// The caller stops the endpoint before closing its returned service grants.
+func OpenEndpoint(path string, start func(string, device.Peers, device.VMD, *device.PCIInterface, map[string]string) error) (io.Closer, error) {
+	instance, err := openConfiguration(path, start)
+	if err != nil {
+		return nil, err
+	}
+	return instance, nil
+}
+
+func openConfiguration(path string, start func(string, device.Peers, device.VMD, *device.PCIInterface, map[string]string) error) (_ *Instance, returnErr error) {
 	defer func() {
 		if returnErr != nil && diagnostic.Primary(returnErr) == nil {
 			returnErr = &diagnostic.Error{Code: diagnostic.CodeUnavailable, Summary: "native device cannot initialize", Cause: returnErr}
@@ -192,14 +219,10 @@ func OpenParameterized(path string, factory func(string, device.Peers, device.VM
 		}
 		return errors.Join(vmd.close(), peers.Close())
 	}
-	model, err := factory(config.Port, peers, vmd, config.Interface, config.Parameters)
-	if err != nil {
+	if err := start(config.Port, peers, vmd, config.Interface, config.Parameters); err != nil {
 		return nil, errors.Join(err, closeServices())
 	}
-	if model == nil {
-		return nil, errors.Join(errors.New("device factory returned no model"), closeServices())
-	}
-	return &Instance{Model: model, services: vmd, peers: peers, filesystem: filesystem}, nil
+	return &Instance{services: vmd, peers: peers, filesystem: filesystem}, nil
 }
 
 func (i *Instance) Close() error {

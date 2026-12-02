@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Device setup and attachment
 
-A native device declares each port's PCI interface with `native.RegisterSetup`.
+A native device declares its port interfaces with `native.RegisterSetup`.
 The same declarations produce the package's interface descriptor when
 `vm device package build` runs the device's `main`, and create a fresh model for each
 runtime attachment. `Attach()` validates and
@@ -455,3 +455,31 @@ to its callback and validates the resulting interface before runtime work starts
 The optional ABI 2 extensions are `VMDeviceOpenVF`, `VMDeviceReady`, and
 `VMDeviceVFCapacity`; VFs use the existing BAR, MSI-X, reset and close callbacks.
 Rebuild packages and frontends using these features with the current SDK.
+
+## USB native ports
+
+A package can declare a USB-only port by calling `Setup.USBEndpoint()` and
+then `Setup.Attach()`. For a port with a default PCI function, call
+`Setup.USBEndpointWhen("select_usb")` alongside the normal PCI declarations.
+Use the same declaration during discovery and runtime. The package chooses
+the parameter name. An omitted selector or a value of `"false"` selects PCI.
+A value of `"true"` selects USB. Omit `pci_address` on a USB attachment.
+
+The USB library exports two functions using the host C ABI:
+
+```c
+uint64_t VMDeviceOpenUSB1(char *config, char *socket, char *error, uint32_t capacity);
+void VMDeviceCloseUSB1(uint64_t handle);
+```
+
+Open consumes the launch configuration synchronously, connects to the supplied
+Unix socket as a usbredir peripheral, starts its worker, and returns a nonzero
+handle. On failure, release partial resources, write a bounded error message
+and return zero. A Go package can use `native.OpenUSBServices` to open the
+attachment's peer and VM services. Close stops and joins the worker and
+releases those services. No DPU or peer VM needs to be running for enumeration.
+
+On q35 and virt, vmctl provisions one xHCI controller per four peripherals.
+The controller occupies a PCI slot. Each peripheral attaches to its USB bus.
+The usbredir implementation must support xHCI negotiation, including 64-bit
+packet IDs, 32-bit bulk lengths and endpoint maximum packet sizes.

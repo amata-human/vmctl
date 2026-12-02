@@ -34,9 +34,24 @@ func TestInvalidDevicePorts(t *testing.T) {
 	for _, ports := range [][]string{nil, {"a", "b", ""}, {"a", "b", "../bad"}, {"a", "b", strings.Repeat("x", 65)}} {
 		b := fixture(t)
 		b.Metadata.Device.Ports = devicetest.Ports(ports...)
-		want := "device manifest requires ABI 2 and at least one named PCI port"
+		want := "device manifest requires ABI 2 and at least one named port"
 		if err := b.Metadata.Validate(); err == nil || err.Error() != want {
 			t.Fatalf("ports=%q: %v; want %s", ports, err, want)
 		}
+	}
+}
+
+func TestUSBPackageRequiresUSBFrontend(t *testing.T) {
+	m := fixture(t).Metadata
+	p := m.Device.Ports[m.Device.PortNames()[0]]
+	p.USBEndpoint = true
+	p.USBParameter = "use_usb"
+	m.Device.Ports[m.Device.PortNames()[0]] = p
+	if err := m.Validate(); err == nil {
+		t.Fatal("accepted PCI-only runtime metadata for a USB-capable package")
+	}
+	m.Runtime.Frontend = deviceartifact.NativeFrontend(m.Device)
+	if err := m.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

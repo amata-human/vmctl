@@ -112,6 +112,9 @@ func (s Service) prepare(ctx context.Context, stack, name string, declared origi
 	if err != nil {
 		return empty, err
 	}
+	if err := entry.Metadata.Device.ValidateParameters(declared.parameters); err != nil {
+		return empty, err
+	}
 	if existing.ID == "" {
 		if len(preview) != 0 && preview[0] {
 			return planDevice(stack, name, declared, entry)

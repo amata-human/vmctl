@@ -5,6 +5,7 @@ package device
 
 import (
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 
@@ -35,11 +36,11 @@ func invalid(summary string) error {
 // ValidateDescriptor checks an ABI 2 descriptor with at least one valid port.
 func ValidateDescriptor(d Descriptor) error {
 	if d.ABI != 2 || !ValidName(d.Name) || len(d.Ports) < 1 {
-		return invalid("device manifest requires ABI 2 and at least one named PCI port")
+		return invalid("device manifest requires ABI 2 and at least one named port")
 	}
 	for _, port := range d.PortNames() {
 		if !ValidName(port) {
-			return invalid("device manifest requires ABI 2 and at least one named PCI port")
+			return invalid("device manifest requires ABI 2 and at least one named port")
 		}
 		if err := ValidatePort(d.Ports[port]); err != nil {
 			return &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "device port interface is invalid", Fields: []diagnostic.Field{{Label: "port", Value: port}}, Cause: err}
@@ -48,8 +49,44 @@ func ValidateDescriptor(d Descriptor) error {
 	return nil
 }
 
-// ValidatePort accepts either a PCI function or a daemon-owned chip endpoint.
+// HasUSBEndpoint reports whether any port supports the native USB endpoint ABI.
+func (d Descriptor) HasUSBEndpoint() bool {
+	for _, port := range d.Ports {
+		if port.USBEndpoint {
+			return true
+		}
+	}
+	return false
+}
+
+// UsesUSB selects a declared transport for a particular device instance.
+func (p PCIInterface) UsesUSB(parameters map[string]string) bool {
+	return p.USBEndpoint && (p.USBParameter == "" || parameters[p.USBParameter] == "true")
+}
+
+// ValidateParameters rejects an ambiguous transport choice before creating an instance.
+func (d Descriptor) ValidateParameters(parameters map[string]string) error {
+	for _, name := range d.PortNames() {
+		key := d.Ports[name].USBParameter
+		if value, set := parameters[key]; key != "" && set && value != "true" && value != "false" {
+			return invalid("device parameter " + key + " for port " + name + " must be true or false")
+		}
+	}
+	return nil
+}
+
+// ValidatePort checks PCI, USB, and daemon-owned chip declarations.
 func ValidatePort(p PCIInterface) error {
+	if p.USBParameter != "" && (!p.USBEndpoint || !ValidName(p.USBParameter)) {
+		return invalid("invalid USB transport selector")
+	}
+	if p.USBEndpoint && p.USBParameter == "" {
+		p.USBEndpoint = false
+		if !reflect.DeepEqual(p, PCIInterface{}) {
+			return invalid("USB-only port cannot declare PCI or chip features")
+		}
+		return nil
+	}
 	if !p.Chip {
 		if p.PowerControl {
 			return invalid("device power control requires a chip port")
@@ -59,7 +96,7 @@ func ValidatePort(p PCIInterface) error {
 		}
 		return ValidatePCIInterface(p)
 	}
-	if p.Checkpoint || p.Network || p.PCI != (PCIIdentity{}) || len(p.BARs) != 0 || p.BAR64Mask != 0 || p.DMA || p.NoINTx || p.MSIXVectors != 0 || p.DeferredReady || p.SRIOV != nil || p.PCIVendorBytes != 0 || p.PCIVPDBytes != 0 || p.PCIROMBytes != 0 {
+	if p.USBEndpoint || p.Checkpoint || p.Network || p.PCI != (PCIIdentity{}) || len(p.BARs) != 0 || p.BAR64Mask != 0 || p.DMA || p.NoINTx || p.MSIXVectors != 0 || p.DeferredReady || p.SRIOV != nil || p.PCIVendorBytes != 0 || p.PCIVPDBytes != 0 || p.PCIROMBytes != 0 {
 		return invalid("chip power port cannot declare a PCI interface")
 	}
 	return nil

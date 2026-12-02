@@ -55,6 +55,11 @@ func nativeDeviceArguments(request StartRequest, runtime Runtime, isa, machine s
 	}
 	board := domain.MachineTypeFamily(machine)
 	if !((isa == "x86_64" && board == "q35") || (isa == "aarch64" && board == "virt")) {
+		for _, d := range request.Devices {
+			if d.Interface.UsesUSB(d.Parameters) {
+				return nil, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "board cannot attach the requested native USB peripheral", Fields: []diagnostic.Field{{Label: "VM", Value: request.Name}, {Label: "board", Value: board}, {Label: "attachment", Value: d.ID}, {Label: "port", Value: d.Configuration.Port}}}
+			}
+		}
 		return nil, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "native PCI devices require x86_64 q35 or aarch64 virt guests"}
 	}
 	if request.Hardware == nil {
@@ -65,15 +70,35 @@ func nativeDeviceArguments(request StartRequest, runtime Runtime, isa, machine s
 		request = planned
 	}
 	var args []string
-	order := make([]int, len(request.Devices))
+	order := make([]int, 0, len(request.Devices))
+	usbPorts := 0
 	positions := make([]pciplan.Assignment, len(request.Devices))
 	for i, d := range request.Devices {
+		if d.Interface.UsesUSB(d.Parameters) {
+			if d.PCIAddress != "" || !filepath.IsAbs(d.Library) {
+				return nil, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "USB port requires an absolute library path and cannot have a PCI address"}
+			}
+			if err := device.ValidatePort(d.Interface); err != nil {
+				return nil, err
+			}
+			controllerID := pciplan.NativeUSBController(usbPorts)
+			if usbPorts%pciplan.USBPortsPerController == 0 {
+				controller, err := request.Hardware.Lookup(controllerID)
+				if err != nil {
+					return nil, err
+				}
+				args = append(args, "-device", "qemu-xhci,id="+controllerID+",bus="+pciplan.BusName(controller.Address.Bus)+",addr="+controller.Address.QEMU()+",multifunction=on")
+			}
+			usbPorts++
+			args = append(args, nativeUSBEndpointArguments(d, i, runtime, controllerID+".0")...)
+			continue
+		}
 		position, err := request.Hardware.Lookup(nativeIdentity(d, i))
 		if err != nil {
 			return nil, err
 		}
 		positions[i] = position
-		order[i] = i
+		order = append(order, i)
 	}
 	slices.SortStableFunc(order, func(i, j int) int {
 		a, b := positions[i].Address, positions[j].Address
@@ -141,7 +166,7 @@ func nativeDeviceArguments(request StartRequest, runtime Runtime, isa, machine s
 				frontend += ",bootindex=1"
 			}
 		}
-		if d.Interface.DeferredReady {
+		if !d.Interface.UsesUSB(d.Parameters) && d.Interface.DeferredReady {
 			frontend += ",deferred-ready=on"
 		}
 		if v := d.Interface.SRIOV; v != nil {
@@ -159,6 +184,20 @@ func nativeDeviceArguments(request StartRequest, runtime Runtime, isa, machine s
 	return args, nil
 }
 
+// nativeUSBEndpointArguments attaches a peripheral to an existing USB bus.
+// Board launchers can supply an onboard bus without constructing a PCI controller.
+func nativeUSBEndpointArguments(d NativeDevice, index int, runtime Runtime, bus string) []string {
+	id := fmt.Sprintf("native-usb-%d", index)
+	escape := func(s string) string { return strings.ReplaceAll(s, ",", ",,") }
+	dir := filepath.Dir(runtime.PIDFile)
+	socket := escape(filepath.Join(dir, fmt.Sprintf("u%d.sock", index)))
+	return []string{
+		"-chardev", "socket,id=" + id + ",path=" + socket + ",server=on,wait=off",
+		"-device", "usb-redir,id=" + id + ",chardev=" + id + ",bus=" + bus,
+		"-device", "vmctl-usb-endpoint,library=" + escape(d.Library) + ",config=" + escape(filepath.Join(dir, nativeConfigName(index))) + ",socket=" + socket,
+	}
+}
+
 func nativeDeviceID(index int) string {
 	if index == 0 {
 		return "vm-native-device"
@@ -168,7 +207,7 @@ func nativeDeviceID(index int) string {
 
 func hasDeferredNativeDevices(request StartRequest) bool {
 	for _, d := range request.Devices {
-		if d.Interface.DeferredReady {
+		if !d.Interface.UsesUSB(d.Parameters) && d.Interface.DeferredReady {
 			return true
 		}
 	}

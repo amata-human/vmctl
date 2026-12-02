@@ -65,6 +65,9 @@ func TestVerifyBothGuestArchitecturesWithoutStartingGuests(t *testing.T) {
 		if _, ok := ctx.Deadline(); !ok {
 			t.Fatal("missing deadline")
 		}
+		if reflect.DeepEqual(spec.Arguments, []string{"-machine", "none", "-device", "vmctl-usb-endpoint,help"}) {
+			return []byte("vmctl-usb-endpoint options: library config socket"), nil
+		}
 		if !reflect.DeepEqual(spec.Arguments, []string{"-machine", "none", "-device", "vmctl-pci,help"}) {
 			t.Fatalf("probe = %#v", spec)
 		}

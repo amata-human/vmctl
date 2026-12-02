@@ -91,13 +91,21 @@ func ValidateStackHardware(machine domain.Machine, desired StackMachineHardware)
 	}
 	var inventory []pciplan.Device
 	for _, saved := range previous.Devices {
-		if strings.HasPrefix(saved.ID, "device:") || strings.HasPrefix(saved.ID, "volume:") || strings.HasPrefix(saved.ID, "nic:") || strings.HasPrefix(saved.ID, "nic-slot:") {
+		if strings.HasPrefix(saved.ID, "native-usb-controller-") || strings.HasPrefix(saved.ID, "device:") || strings.HasPrefix(saved.ID, "volume:") || strings.HasPrefix(saved.ID, "nic:") || strings.HasPrefix(saved.ID, "nic-slot:") {
 			continue
 		}
 		inventory = append(inventory, pciplan.Device{ID: saved.ID, VFs: saved.VFCount})
 	}
+	usbPorts := 0
 	for _, attached := range desired.Devices {
 		port := attached.Descriptor.Ports[attached.Port]
+		if port.UsesUSB(attached.Parameters) {
+			if usbPorts%pciplan.USBPortsPerController == 0 {
+				inventory = append(inventory, pciplan.Device{ID: pciplan.NativeUSBController(usbPorts)})
+			}
+			usbPorts++
+			continue
+		}
 		if port.Chip {
 			continue
 		}

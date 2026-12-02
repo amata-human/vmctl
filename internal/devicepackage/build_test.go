@@ -349,3 +349,13 @@ func (c *countingCompiler) Build(ctx context.Context, module godevice.Module, ou
 	c.builds++
 	return c.Compiler.Build(ctx, module, output)
 }
+
+func TestBuildRejectsUSBDescriptorWithoutEndpointABI(t *testing.T) {
+	compiler := devicetest.NewCompiler("usb")
+	compiler.Descriptor.Ports["usb"] = device.PCIInterface{USBEndpoint: true}
+	service := buildFixture(t, compiler)
+	_, err := service.Build(t.Context(), BuildRequest{Source: devicetest.Module(t)})
+	if err == nil || !strings.Contains(err.Error(), "lacks USB endpoint ABI 1") {
+		t.Fatalf("unexpected build result: %v", err)
+	}
+}

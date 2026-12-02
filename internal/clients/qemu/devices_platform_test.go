@@ -99,3 +99,71 @@ func TestNativeDeviceCommandPreservesPinnedMachine(t *testing.T) {
 		})
 	}
 }
+
+func TestUSBTransportSelection(t *testing.T) {
+	dual := device.PCIInterface{USBEndpoint: true, USBParameter: "select_usb", PCI: device.PCIIdentity{VendorID: 1, DeviceID: 2}, BARs: []uint64{4096}}
+	for _, tc := range []struct {
+		name  string
+		port  device.PCIInterface
+		value string
+		usb   bool
+	}{
+		{"usb only", device.PCIInterface{USBEndpoint: true}, "", true},
+		{"default PCI", dual, "", false},
+		{"explicit PCI", dual, "false", false},
+		{"selected USB", dual, "true", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := NativeDevice{Library: "/lib/test,device.so", Interface: tc.port, Parameters: map[string]string{"select_usb": tc.value}}
+			_, args, err := commandForHost(StartRequest{Architecture: "aarch64", CPUs: 1, MemoryMiB: 512, Devices: []NativeDevice{d}}, Runtime{PIDFile: "/run/test/qemu.pid"}, "arm64")
+			if err != nil {
+				t.Fatal(err)
+			}
+			line := strings.Join(args, " ")
+			for _, arg := range []string{"qemu-xhci,id=native-usb", "usb-redir,id=native-usb-0", "vmctl-usb-endpoint,library=/lib/test,,device.so,config=/run/test/device-0.json"} {
+				if strings.Contains(line, arg) != tc.usb {
+					t.Fatalf("unexpected argument selection for %q: %s", arg, line)
+				}
+			}
+			if strings.Contains(line, "vmctl-pci,id=") == tc.usb {
+				t.Fatalf("unexpected PCI attachment: %s", line)
+			}
+		})
+	}
+}
+
+func TestUSBPortDiagnosticIncludesMachineAndPort(t *testing.T) {
+	request := StartRequest{Name: "management", Devices: []NativeDevice{{ID: "peripheral", Interface: device.PCIInterface{USBEndpoint: true}}}}
+	request.Devices[0].Configuration.Port = "upstream"
+	_, err := nativeDeviceArguments(request, Runtime{}, "aarch64", "unsupported-board")
+	if err == nil {
+		t.Fatal("accepted USB peripheral without a controller")
+	}
+	for _, want := range []string{"USB", "management", "unsupported-board", "peripheral", "upstream"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
+	}
+}
+
+func TestMultipleUSBPeripheralsShareControllers(t *testing.T) {
+	r := StartRequest{Architecture: "aarch64"}
+	for i := 0; i < 5; i++ {
+		r.Devices = append(r.Devices, NativeDevice{Library: "/fixture.so", Interface: device.PCIInterface{USBEndpoint: true}})
+	}
+	planned, err := planHardwareForHost(r, "arm64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(planned.Hardware.Devices) != 2 {
+		t.Fatalf("five peripherals consumed %d PCI positions", len(planned.Hardware.Devices))
+	}
+	args, err := nativeDeviceArguments(planned, Runtime{PIDFile: "/run/vm/test/qemu.pid"}, "aarch64", "virt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := strings.Join(args, " ")
+	if strings.Count(command, "qemu-xhci,id=") != 2 || strings.Count(command, "bus=native-usb-controller-0.0") != 4 || strings.Count(command, "bus=native-usb-controller-1.0") != 1 {
+		t.Fatalf("incorrect USB placement: %s", command)
+	}
+}

@@ -61,6 +61,10 @@ type PCIIdentity struct {
 // have one level INTx interrupt unless NoINTx is set. MSI-X reserves BAR5 for
 // the frontend-owned table and pending-bit array. The model owns register behavior.
 type PCIInterface struct {
+	// USBParameter selects USB when the named device parameter is true.
+	// An empty selector on a USB endpoint declares a USB-only port.
+	USBParameter string `json:"usb_parameter,omitempty"`
+	USBEndpoint  bool   `json:"usb_endpoint,omitempty"`
 	// Checkpoint declares author-defined execution state serialization.
 	Checkpoint bool `json:"checkpoint,omitempty"`
 	// Network declares one optional managed Ethernet uplink, without another PCI function.

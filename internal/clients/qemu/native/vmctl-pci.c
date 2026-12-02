@@ -1442,9 +1442,86 @@ static const TypeInfo vmctl_vf_info = {
     .class_init = vmctl_vf_class_init,
 };
 
+/* Realize after daemonization. The library consumes the same owner-only
+ * launch configuration as a PCI function but has no guest DMA or MMIO. */
+#define TYPE_VMCTL_USB_ENDPOINT "vmctl-usb-endpoint"
+OBJECT_DECLARE_SIMPLE_TYPE(VMCTLUSBEndpoint, VMCTL_USB_ENDPOINT)
+struct VMCTLUSBEndpoint {
+    DeviceState parent_obj;
+    char *library, *config, *socket;
+    uint64_t handle;
+    void (*close)(uint64_t);
+};
+
+static void vmctl_usb_realize(DeviceState *dev, Error **errp)
+{
+    VMCTLUSBEndpoint *s = VMCTL_USB_ENDPOINT(dev);
+    uint64_t (*open_usb)(char *, char *, char *, uint32_t);
+    char message[1024] = { 0 };
+    if (!s->library || !s->config || !s->socket) {
+        error_setg(errp, "vmctl-usb-endpoint requires library, config and socket");
+        return;
+    }
+    GModule *module = g_module_open(s->library, G_MODULE_BIND_LOCAL);
+    if (!module) {
+        error_setg(errp, "load USB endpoint library: %s", g_module_error());
+        return;
+    }
+    if (!g_module_symbol(module, "VMDeviceOpenUSB1", (gpointer *)&open_usb) ||
+        !g_module_symbol(module, "VMDeviceCloseUSB1", (gpointer *)&s->close)) {
+        error_setg(errp, "device library lacks USB endpoint ABI 1: %s", g_module_error());
+        g_module_close(module);
+        return;
+    }
+    g_module_make_resident(module);
+    g_module_close(module);
+    s->handle = open_usb(s->config, s->socket, message, sizeof(message));
+    if (!s->handle) {
+        error_setg(errp, "open USB endpoint: %.*s", (int)sizeof(message), message);
+    }
+}
+
+static void vmctl_usb_unrealize(DeviceState *dev)
+{
+    VMCTLUSBEndpoint *s = VMCTL_USB_ENDPOINT(dev);
+    if (s->handle) {
+        s->close(s->handle);
+        s->handle = 0;
+    }
+}
+
+static const Property vmctl_usb_props[] = {
+    DEFINE_PROP_STRING("library", VMCTLUSBEndpoint, library),
+    DEFINE_PROP_STRING("config", VMCTLUSBEndpoint, config),
+    DEFINE_PROP_STRING("socket", VMCTLUSBEndpoint, socket),
+};
+
+static const VMStateDescription vmctl_usb_vmstate = {
+    .name = TYPE_VMCTL_USB_ENDPOINT,
+    .unmigratable = true,
+};
+
+static void vmctl_usb_class_init(ObjectClass *klass, const void *data)
+{
+    DeviceClass *dc = DEVICE_CLASS(klass);
+    dc->realize = vmctl_usb_realize;
+    dc->unrealize = vmctl_usb_unrealize;
+    dc->vmsd = &vmctl_usb_vmstate;
+    dc->hotpluggable = false;
+    device_class_set_props(dc, vmctl_usb_props);
+}
+
+static const TypeInfo vmctl_usb_info = {
+    .name = TYPE_VMCTL_USB_ENDPOINT,
+    .parent = TYPE_DEVICE,
+    .instance_size = sizeof(VMCTLUSBEndpoint),
+    .class_init = vmctl_usb_class_init,
+};
+
 static void vmctl_register(void)
 {
     type_register_static(&vmctl_info);
     type_register_static(&vmctl_vf_info);
+    type_register_static(&vmctl_usb_info);
 }
 type_init(vmctl_register)

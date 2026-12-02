@@ -444,7 +444,7 @@ func oneShotNetworkBootDevice(request StartRequest, hostArchitecture string) (st
 		return oneShotNetworkBootDeviceID, true
 	}
 	for i, d := range request.Devices {
-		if d.Interface.PCI.ClassID == 0x0200 && d.Interface.PCIROMBytes != 0 {
+		if !d.Interface.UsesUSB(d.Parameters) && d.Interface.PCI.ClassID == 0x0200 && d.Interface.PCIROMBytes != 0 {
 			return nativeDeviceID(i), true
 		}
 	}

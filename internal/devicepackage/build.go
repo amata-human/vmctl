@@ -4,7 +4,9 @@
 package devicepackage
 
 import (
+	"bytes"
 	"context"
+	"debug/elf"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -108,9 +110,12 @@ func (s *Service) Build(ctx context.Context, request BuildRequest) (_ devicearti
 	if err != nil {
 		return deviceartifact.Entry{}, err
 	}
+	if descriptor.HasUSBEndpoint() && !hasUSBEndpoint(library) {
+		return deviceartifact.Entry{}, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "device declares a USB endpoint but its library lacks USB endpoint ABI 1"}
+	}
 	b, err := deviceregistry.Encode(deviceartifact.Bundle{Library: library, Metadata: deviceartifact.Metadata{
 		Schema: deviceartifact.Schema, Name: descriptor.Name, Version: version, Platform: s.Platform,
-		Runtime:            deviceartifact.Runtime{NativeABI: 2, Frontend: "vmctl-pci-v2", QEMU: []string{native.QEMUVersion}},
+		Runtime:            deviceartifact.Runtime{NativeABI: 2, Frontend: deviceartifact.NativeFrontend(descriptor), QEMU: []string{native.QEMUVersion}},
 		Libc:               deviceartifact.Libc{Name: "glibc", MinimumVersion: libc},
 		GuestArchitectures: []string{"x86_64", "aarch64"}, GuestMachines: []string{"q35", "virt"},
 		Device:  descriptor,
@@ -142,7 +147,7 @@ const (
 	buildsFile    = "builds.json"
 	buildsSubject = "device build cache entries"
 	// builderVersion changes whenever vmctl derives package metadata differently.
-	builderVersion = "vm.device/build/v1"
+	builderVersion = "vm.device/build/v2"
 )
 
 // cachedBuild returns the package previously built from identical inputs.
@@ -354,4 +359,28 @@ func (s *Service) deviceSDK(ctx context.Context) (_ string, _ string, returnErr 
 		return "", "", localError("device SDK cannot be published", destination, err)
 	}
 	return destination, sdk.Hash, syncDir(parent)
+}
+
+func hasUSBEndpoint(library []byte) bool {
+	f, err := elf.NewFile(bytes.NewReader(library))
+	if err != nil {
+		return false
+	}
+	symbols, err := f.DynamicSymbols()
+	if err != nil {
+		return false
+	}
+	var open, close bool
+	for _, symbol := range symbols {
+		if symbol.Section == elf.SHN_UNDEF || elf.ST_TYPE(symbol.Info) != elf.STT_FUNC {
+			continue
+		}
+		switch symbol.Name {
+		case "VMDeviceOpenUSB1":
+			open = true
+		case "VMDeviceCloseUSB1":
+			close = true
+		}
+	}
+	return open && close
 }

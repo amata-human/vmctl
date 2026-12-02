@@ -350,7 +350,7 @@ func validateMachine(m domain.Machine) error {
 		}
 	}
 	for _, a := range m.Devices {
-		if p, ok := a.Descriptor.Ports[a.Port]; !ok || (!p.Chip && !p.Checkpoint) {
+		if p, ok := a.Descriptor.Ports[a.Port]; !ok || (!p.Chip && (!p.Checkpoint || p.UsesUSB(a.Parameters))) {
 			return failure("native device does not support checkpoints", fmt.Errorf("machine %s, attachment %s", m.Name, a.Name))
 		}
 	}
