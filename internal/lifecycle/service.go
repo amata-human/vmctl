@@ -22,6 +22,7 @@ import (
 	"github.com/NVIDIA/vmctl/internal/logging"
 	"github.com/NVIDIA/vmctl/internal/media"
 	"github.com/NVIDIA/vmctl/internal/network"
+	"github.com/NVIDIA/vmctl/internal/tpmclear"
 	"github.com/NVIDIA/vmctl/internal/vmdconfig"
 )
 
@@ -754,4 +755,15 @@ func machineTPMOptions(stateDir, machineID string) (backend.TPMOptions, error) {
 		StateDirectory:                filepath.Join(storage, machineTPMDirectories[0]),
 		CertificateAuthorityDirectory: filepath.Join(filepath.Clean(stateDir), "tpm-ca"),
 	}, nil
+}
+
+func StageBoundTPMClear(stateDir string, target domain.Machine) error {
+	if !target.TPM {
+		return fmt.Errorf("bound machine has no TPM")
+	}
+	options, err := machineTPMOptions(stateDir, target.ID)
+	if err != nil {
+		return err
+	}
+	return tpmclear.StageClear(options.StateDirectory)
 }

@@ -62,12 +62,13 @@ type powerRequest struct {
 }
 
 type powerResponse struct {
-	Version    int             `json:"version,omitempty"`
-	Selection  *BootSelection  `json:"selection,omitempty"`
-	PowerState string          `json:"power_state,omitempty"`
-	BootDevice string          `json:"boot_device,omitempty"`
-	Operation  *PowerOperation `json:"operation,omitempty"`
-	Error      string          `json:"error,omitempty"`
+	TPMClearPending bool            `json:"tpm_clear_pending,omitempty"`
+	Version         int             `json:"version,omitempty"`
+	Selection       *BootSelection  `json:"selection,omitempty"`
+	PowerState      string          `json:"power_state,omitempty"`
+	BootDevice      string          `json:"boot_device,omitempty"`
+	Operation       *PowerOperation `json:"operation,omitempty"`
+	Error           string          `json:"error,omitempty"`
 }
 
 // PowerOperation is the durable host power operation observed by its BMC.
@@ -196,6 +197,9 @@ func (c Client) Run(ctx context.Context, arguments []string) (stdout string, ret
 	if command.request.Operation == "set_boot_media" && !command.renderSelection {
 		return "", validateBootSelectionResponse(command.request, response)
 	}
+	if command.request.Operation == "stage_tpm_clear" && (response.Version != 1 || !response.TPMClearPending) {
+		return "", fmt.Errorf("daemon did not acknowledge pending TPM clear")
+	}
 	if command.renderSelection {
 		if err := validateBootSelectionResponse(command.request, response); err != nil {
 			return "", err
@@ -322,6 +326,8 @@ func parseCommand(arguments []string) (command, error) {
 	}
 	request := powerRequest{Operation: "apply"}
 	switch remaining[0] {
+	case "tpm-clear-on-reset":
+		return command{request: powerRequest{Version: 1, Operation: "stage_tpm_clear"}}, nil
 	case "boot-selection":
 		return command{request: powerRequest{Version: 1, Operation: "boot_selection"}, renderSelection: true}, nil
 	case "boot-once-network":

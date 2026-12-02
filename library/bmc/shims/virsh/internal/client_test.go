@@ -24,6 +24,7 @@ func TestParseCommandMapsSupportedVirshPowerCommands(t *testing.T) {
 		renderOperation bool
 	}{
 		{name: "state", verb: "domstate", operation: "state", renderState: true},
+		{name: "bound TPM clear", verb: "tpm-clear-on-reset", operation: "stage_tpm_clear"},
 		{name: "start", verb: "start", operation: "apply", action: "On"},
 		{name: "graceful shutdown", verb: "shutdown", operation: "apply", action: "GracefulShutdown"},
 		{name: "force off", verb: "destroy", operation: "apply", action: "ForceOff"},

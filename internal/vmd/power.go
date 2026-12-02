@@ -61,12 +61,13 @@ type powerRequest struct {
 }
 
 type powerResponse struct {
-	Version    int                    `json:"version,omitempty"`
-	Selection  *bootSelectionResponse `json:"selection,omitempty"`
-	PowerState string                 `json:"power_state,omitempty"`
-	BootDevice string                 `json:"boot_device,omitempty"`
-	Operation  *domain.PowerOperation `json:"operation,omitempty"`
-	Error      string                 `json:"error,omitempty"`
+	TPMClearPending bool                   `json:"tpm_clear_pending,omitempty"`
+	Version         int                    `json:"version,omitempty"`
+	Selection       *bootSelectionResponse `json:"selection,omitempty"`
+	PowerState      string                 `json:"power_state,omitempty"`
+	BootDevice      string                 `json:"boot_device,omitempty"`
+	Operation       *domain.PowerOperation `json:"operation,omitempty"`
+	Error           string                 `json:"error,omitempty"`
 }
 
 type powerOperationBroker interface {
@@ -227,6 +228,21 @@ func (s *PowerService) handle(ctx context.Context, connection clientvsock.Conn) 
 		return s.respond(connection, powerResponse{
 			Version: powerOperationProtocolVersion, PowerState: powerState, Operation: operation,
 		}, nil)
+	}
+	if request.Operation == "stage_tpm_clear" {
+		if request != (powerRequest{Version: 1, Operation: "stage_tpm_clear"}) {
+			return s.respond(connection, powerResponse{Error: "invalid TPM clear request"}, nil)
+		}
+		broker, ok := s.Broker.(interface {
+			StageTPMClear(context.Context, uint32) error
+		})
+		if !ok {
+			return s.respond(connection, powerResponse{Error: "TPM clear unavailable"}, nil)
+		}
+		if err := broker.StageTPMClear(requestCtx, connection.PeerCID()); err != nil {
+			return s.respond(connection, powerResponse{Error: safePowerError(err)}, err)
+		}
+		return s.respond(connection, powerResponse{Version: 1, TPMClearPending: true}, nil)
 	}
 	if request.Operation == "set_one_time_boot_option" {
 		if request.Version != bootSelectionProtocolVersion || request.OneTimeBootOption == nil || request.Action != "" || request.OperationID != "" || request.BootDevice != "" || request.MediaID != "" {
@@ -1106,4 +1122,20 @@ func restartPowerAction(action string) bool {
 	default:
 		return false
 	}
+}
+
+func (b *PowerBroker) StageTPMClear(ctx context.Context, cid uint32) error {
+	resolved, err := b.resolveBinding(ctx, cid)
+	if err != nil {
+		return err
+	}
+	release, err := b.acquireTarget(ctx, resolved.Binding.TargetMachineID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = withBoundTarget(ctx, b.OpenStore, resolved, func(_ *state.Store, target domain.Machine) (struct{}, error) {
+		return struct{}{}, lifecycle.StageBoundTPMClear(resolved.Directory, target)
+	})
+	return err
 }

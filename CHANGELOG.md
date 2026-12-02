@@ -15,6 +15,11 @@ not part of the core compatibility promise.
 
 ### Added
 
+- `vm-bmc-virsh tpm-clear-on-reset power-target` stages a clear for the BMC's
+  bound virtual TPM. The next cold start re-enables clearing with platform
+  authorization, clears owner data, and preserves endorsement identity.
+  Failures block startup with retry diagnostics. Stack snapshots preserve
+  pending requests; restoring saved execution defers clearing until cold boot.
 - `vm stack identity <stack> [--path | --public]` prints a known stack's guest
   SSH identity: the private key path, materialized from the state database
   when missing, and the OpenSSH public key. Key material is never printed.

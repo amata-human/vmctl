@@ -75,6 +75,13 @@ pending and reserved intent, and cancel pending selection over the
 authenticated power vsock connection. See [BMC media boot once](../../../docs/bmc-media-boot-once.md)
 for the protocol, recovery semantics, and firmware validation status.
 
+`vm-bmc-virsh tpm-clear-on-reset power-target` stages a TPM clear for the
+calling BMC's bound host. A successful reply acknowledges a pending request;
+the next cold start re-enables TPM clearing with platform authorization and
+clears the TPM before guest execution. A failed clear blocks startup and remains
+pending for retry. Checkpoint restore preserves and defers the request.
+See [BMC TPM clear](../../../docs/bmc-tpm-clear.md) for effects and recovery.
+
 For virtual media, the shim accepts only bmc-mock's `domblklist --details`,
 `update-device`, `attach-device`, and `detach-disk` forms for the fixed
 `power-target`. `attach-device power-target FILE --persistent` validates a

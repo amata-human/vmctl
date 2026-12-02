@@ -20,6 +20,13 @@ type Runner interface {
 	Run(context.Context, string, []*os.File, ...string) error
 }
 
+// DirectoryRunner can launch a tool in its own working directory without
+// changing the daemon's working directory or request environment.
+type DirectoryRunner interface {
+	Runner
+	RunInDirectory(context.Context, string, string, []*os.File, ...string) error
+}
+
 type Monitor interface {
 	Execute(context.Context, string, string) error
 	HumanMonitorCommand(context.Context, string, string) (string, error)
@@ -102,6 +109,10 @@ type execRunner struct{}
 
 func (execRunner) Run(ctx context.Context, name string, files []*os.File, args ...string) error {
 	return launch.Launch(ctx, launch.Spec{Operation: "qemu start", Executable: name, Arguments: args, ExtraFiles: files})
+}
+
+func (execRunner) RunInDirectory(ctx context.Context, directory, name string, files []*os.File, args ...string) error {
+	return launch.Launch(ctx, launch.Spec{Operation: "TPM tool start", Executable: name, Directory: directory, Arguments: args, ExtraFiles: files})
 }
 
 func (c *Live) monitor() Monitor {

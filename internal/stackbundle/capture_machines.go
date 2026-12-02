@@ -14,6 +14,7 @@ import (
 
 	"github.com/NVIDIA/vmctl/internal/domain"
 	"github.com/NVIDIA/vmctl/internal/logging"
+	"github.com/NVIDIA/vmctl/internal/tpmclear"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -160,6 +161,21 @@ func (s Service) captureMachine(ctx context.Context, stack, staging string, froz
 			}); err != nil {
 				return err
 			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		// The pending clear is a sibling of the TPM directory. Preserve it
+		// as a verified chunk so restore recreates it before loading execution.
+		pendingClear := filepath.Base(tpmclear.PendingPath(tpmDir))
+		if _, err := os.Lstat(tpmclear.PendingPath(tpmDir)); err == nil {
+			if err := copyFile(ctx, tpmclear.PendingPath(tpmDir), filepath.Join(dir, pendingClear)); err != nil {
+				return err
+			}
+			file, err := describeFile(ctx, staging, filepath.Join(base, pendingClear))
+			if err != nil {
+				return err
+			}
+			chunk.Files[pendingClear] = file
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

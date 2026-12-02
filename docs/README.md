@@ -56,6 +56,8 @@ core checkout; the combined site and Fern integration live separately.
   device artifacts; [firmware packages](firmware-packages.md) covers boot firmware.
 - [Virtual media](virtual-media.md) and [BMC media boot once](bmc-media-boot-once.md)
   cover removable media and target-scoped boot selection.
+- [BMC TPM clear](bmc-tpm-clear.md) covers bound-host clear requests, cold-start
+  execution, retry diagnostics, and checkpoint preservation.
 - [Native devices prototype](native-devices.md) covers Go PCI models,
   VM-owned bindings, and authorized cross-host peers.
 - [Device interfaces](device-interfaces.md) covers declared register regions,
