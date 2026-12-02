@@ -86,7 +86,7 @@ func (p hostPackageManager) runtimePackages() []string {
 	}
 	return []string{
 		"qemu-kvm-core", "qemu-img", "ipxe-roms-qemu", "iproute", "openssh-clients", "acl", "util-linux",
-		"wireguard-tools", "packer", "gcc", "gcc-c++", "make", "curl", "xz", "swtpm", "swtpm-tools",
+		"wireguard-tools", "packer", "gcc", "gcc-c++", "make", "curl", "xz", "swtpm", "swtpm-tools", "usbredir",
 	}
 }
 
@@ -97,7 +97,7 @@ func (p hostPackageManager) nativePackages() []string {
 	return []string{
 		"gcc", "gcc-c++", "make", "bzip2", "meson", "ninja-build", "pkgconf-pkg-config", "python3",
 		"python3-pip", "python3-wheel", "python3-setuptools",
-		"glib2-devel", "pixman-devel", "zlib-devel", "libfdt-devel", "libslirp-devel", "curl", "xz",
+		"glib2-devel", "pixman-devel", "zlib-devel", "libfdt-devel", "libslirp-devel", "usbredir-devel", "curl", "xz",
 	}
 }
 

@@ -48,6 +48,14 @@ package names and repository configuration are selected by the detected package
 manager. `--build-tools` additionally installs the distribution's `xorriso`,
 QEMU user-mode emulation, and AArch64 cross-compiler packages.
 
+Setup installs the USB redirection runtime library before activating a managed
+QEMU runtime, including when using a prebuilt archive or a preinstalled runtime
+directory. APT hosts install `libusbredirparser1` (provided by
+`libusbredirparser1t64` on newer 64-bit distributions); DNF/YUM hosts install
+`usbredir`. These runtime dependencies are separate from the development
+packages required for source builds. With `--skip-deps`, the library must already
+be installed.
+
 On Rocky Linux, native QEMU build dependencies require the CRB repository. If
 CRB exists but is disabled, `vm host setup --apply --native-devices` explains
 that enabling it changes DNF repository configuration and asks for confirmation

@@ -335,7 +335,10 @@ to compile and run the native frontend regression tests.
 Use a disposable Vmctl test host for this workflow. The frontend is pinned to
 QEMU 11.1.0. Install a C toolchain, Meson, Ninja, pkg-config, Python, GLib, Pixman,
 zlib, libfdt and libslirp development packages there, plus Python pip, wheel and
-setuptools. The preparation script downloads the pinned release and Python QMP
+setuptools. USB redirection also requires `libusbredirparser-dev` on Debian/Ubuntu
+or `usbredir-devel` on RPM-based hosts.
+
+The preparation script downloads the pinned release and Python QMP
 tooling wheel, verifies both checksums and compiles the frontend:
 
 ```sh

@@ -21,6 +21,6 @@ mkdir -p "$source_dir/build-vmctl"
 cd "$source_dir/build-vmctl"
 ../configure --prefix="$prefix" --target-list=x86_64-softmmu,aarch64-softmmu \
     --disable-docs --disable-werror \
-    --disable-download --disable-gtk --disable-sdl --disable-vnc
+    --enable-usb-redir --disable-download --disable-gtk --disable-sdl --disable-vnc
 ninja -j "${VMCTL_QEMU_JOBS:-4}"
 ninja install

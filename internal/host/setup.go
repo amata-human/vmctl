@@ -36,9 +36,11 @@ var RuntimePackages = []string{
 	"acl", "util-linux", "wireguard-tools", "apparmor", "packer", "build-essential", "curl", "xz-utils",
 	// swtpm backs stack VMs that declare tpm; swtpm-tools supplies swtpm_setup and swtpm-localca.
 	"swtpm", "swtpm-tools",
+	// The t64 package provides this runtime ABI name on supported 64-bit APT hosts.
+	"libusbredirparser1",
 }
 
-var nativeQEMUPackages = []string{"build-essential", "bzip2", "meson", "ninja-build", "pkg-config", "python3-venv", "python3-tomli", "python3-pip", "python3-wheel", "python3-setuptools", "libglib2.0-dev", "libpixman-1-dev", "zlib1g-dev", "libfdt-dev", "libslirp-dev", "curl", "xz-utils"}
+var nativeQEMUPackages = []string{"build-essential", "bzip2", "meson", "ninja-build", "pkg-config", "python3-venv", "python3-tomli", "python3-pip", "python3-wheel", "python3-setuptools", "libglib2.0-dev", "libpixman-1-dev", "zlib1g-dev", "libfdt-dev", "libslirp-dev", "libusbredirparser-dev", "curl", "xz-utils"}
 
 var BuildPackages = []string{"xorriso", "qemu-user-binfmt", "gcc-aarch64-linux-gnu"}
 

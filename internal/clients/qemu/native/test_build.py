@@ -47,6 +47,7 @@ class ReleaseBuildTest(unittest.TestCase):
             build = source / "build-vmctl"
             arguments = (build / "configure.args").read_text().splitlines()
             self.assertIn("--target-list=x86_64-softmmu,aarch64-softmmu", arguments)
+            self.assertIn("--enable-usb-redir", arguments)
             self.assertIn("--disable-download", arguments)
             self.assertEqual((build / "ninja.args").read_text().splitlines(),
                              ["-j 2", "install"])

@@ -245,7 +245,7 @@ func TestDependenciesNativeDevicesPlansAndInstallsQEMU(t *testing.T) {
 		if err := manager.DependenciesWithNativeDevices(t.Context(), false, false, true, false); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"libslirp-dev", "libfdt-dev", "--native-devices", "Native QEMU:"} {
+		for _, want := range []string{"libslirp-dev", "libusbredirparser-dev", "libfdt-dev", "--native-devices", "Native QEMU:"} {
 			if !strings.Contains(stdout.String(), want) {
 				t.Errorf("dependency plan %q does not contain %q", stdout.String(), want)
 			}
@@ -271,7 +271,7 @@ func TestDependenciesNativeDevicesPlansAndInstallsQEMU(t *testing.T) {
 			t.Fatalf("apt actions = %#v, want one update and one install", actions)
 		}
 		packages := strings.Join(actions[1].Packages, " ")
-		for _, want := range []string{"libslirp-dev", "libfdt-dev", "meson", "ninja-build"} {
+		for _, want := range []string{"libslirp-dev", "libusbredirparser-dev", "libfdt-dev", "meson", "ninja-build"} {
 			if !strings.Contains(packages, want) {
 				t.Errorf("installed package list %q does not contain %q", packages, want)
 			}
@@ -377,7 +377,7 @@ func TestHostSetupSelectsDNFAndInstallsNativeRPMDependencies(t *testing.T) {
 			t.Errorf("RPM runtime package list %q does not contain %q", runtimePackages, want)
 		}
 	}
-	for _, want := range []string{"bzip2", "meson", "ninja-build", "python3-pip", "python3-wheel", "python3-setuptools", "glib2-devel", "pixman-devel", "libfdt-devel", "libslirp-devel"} {
+	for _, want := range []string{"bzip2", "meson", "ninja-build", "python3-pip", "python3-wheel", "python3-setuptools", "glib2-devel", "pixman-devel", "libfdt-devel", "libslirp-devel", "usbredir-devel"} {
 		if !strings.Contains(nativePackages, want) {
 			t.Errorf("RPM native package list %q does not contain %q", nativePackages, want)
 		}
