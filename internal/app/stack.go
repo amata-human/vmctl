@@ -616,7 +616,7 @@ func (s stackApplication) resolveMachineSpec(ctx context.Context, config vmstack
 		Image: image, ImageSource: machinespec.SourceStack,
 		NICs: nics, Publications: publications,
 		Overrides: machinespec.Overrides{
-			Arch: vm.Arch, MachineType: vm.MachineType, CPUModel: vm.CPUModel, NICModel: vm.NICModel, Disk: domain.DiskAttachment{Controller: vm.Disk.Controller}, SMBIOSManufacturer: smbios.Manufacturer, SMBIOSProduct: smbios.Product, SMBIOSSerial: smbios.Serial, Firmware: vm.Firmware, NetbootProtocols: vm.NetbootProtocols(), CPUs: vm.CPUs, MemoryMiB: vm.MemoryMiB, HugetlbBacked: vm.HugetlbBacked, TPM: vm.TPM != nil, AllowEgress: vm.AllowEgress,
+			Arch: vm.Arch, MachineType: vm.MachineType, CPUModel: vm.CPUModel, NICModel: vm.NICModel, Disk: domain.DiskAttachment{Controller: vm.Disk.Controller}, SMBIOSManufacturer: smbios.Manufacturer, SMBIOSProduct: smbios.Product, SMBIOSSerial: smbios.Serial, Firmware: vm.Firmware, NetbootProtocols: vm.NetbootProtocols(), CPUs: vm.CPUs, MemoryMiB: vm.MemoryMiB, HugetlbBacked: vm.HugetlbBacked, MemoryMergeDisabled: vm.MemoryMerge != nil && !*vm.MemoryMerge, TPM: vm.TPM != nil, AllowEgress: vm.AllowEgress,
 			Environment: environment, ProbeOverride: probeOverride, Source: machinespec.SourceStack,
 		},
 	})

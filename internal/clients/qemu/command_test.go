@@ -296,6 +296,52 @@ func TestCommandEmitsSharedHardwareTopology(t *testing.T) {
 	assertNoPCICollisions(t, args)
 }
 
+func TestCommandMemoryMerge(t *testing.T) {
+	machineArgument := func(t *testing.T, request StartRequest) string {
+		t.Helper()
+		_, args, err := commandForHost(request, Runtime{}, request.Architecture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for index, arg := range args {
+			if arg == "-machine" && index+1 < len(args) {
+				return args[index+1]
+			}
+		}
+		t.Fatalf("no -machine argument: %v", args)
+		return ""
+	}
+	for _, test := range []struct {
+		name    string
+		request StartRequest
+		want    string
+	}{
+		{"default", StartRequest{Architecture: "arm64", MachineType: "virt,virtualization=on,gic-version=3"}, "virt,virtualization=on,gic-version=3,accel=tcg"},
+		{"disabled", StartRequest{Architecture: "arm64", MachineType: "virt,virtualization=on,gic-version=3", MemoryMergeDisabled: true}, "virt,virtualization=on,gic-version=3,accel=tcg,mem-merge=off"},
+		{"disabled q35", StartRequest{Architecture: "amd64", MachineType: "q35", MemoryMergeDisabled: true}, "q35,accel=tcg,mem-merge=off"},
+		{"machine type property only", StartRequest{Architecture: "arm64", MachineType: "virt,mem-merge=off"}, "virt,mem-merge=off,accel=tcg"},
+		{"disabled with HugeTLB", StartRequest{Architecture: "arm64", MachineType: "virt", MemoryMiB: 2048, HugetlbBacked: true, MemoryMergeDisabled: true}, "virt,accel=tcg,memory-backend=vm-ram,mem-merge=off"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			test.request.Name, test.request.CPUs = "node", 2
+			if test.request.MemoryMiB == 0 {
+				test.request.MemoryMiB = 1024
+			}
+			test.request.Accelerator = acceleration.TCG
+			if got := machineArgument(t, test.request); got != test.want {
+				t.Fatalf("-machine = %q, want %q", got, test.want)
+			}
+		})
+	}
+	for _, property := range []string{"mem-merge=off", "mem-merge=on"} {
+		_, _, err := commandForHost(StartRequest{Architecture: "arm64", MachineType: "virt," + property, MemoryMergeDisabled: true}, Runtime{}, "arm64")
+		want := "memory_merge conflicts with the machine type mem-merge property\n  hint: remove mem-merge from machine_type when memory_merge is set"
+		if err == nil || err.Error() != want {
+			t.Fatalf("property=%s error=%v, want %q", property, err, want)
+		}
+	}
+}
+
 func TestCommandHugeTLBBacking(t *testing.T) {
 	for _, arch := range []string{"amd64", "arm64"} {
 		for _, enabled := range []bool{false, true} {

@@ -45,6 +45,9 @@ func insertMachineRow(ctx context.Context, r sqlRunner, machine domain.Machine) 
 	if err := saveMachineNetbootProtocols(ctx, r, machine, false); err != nil {
 		return err
 	}
+	if err := saveMachineMemoryMerge(ctx, r, machine, false); err != nil {
+		return err
+	}
 	return saveMachineTPM(ctx, r, machine, false)
 }
 
@@ -82,6 +85,9 @@ WHERE id = ?`,
 	if err := saveMachineNetbootProtocols(ctx, r, machine, true); err != nil {
 		return err
 	}
+	if err := saveMachineMemoryMerge(ctx, r, machine, true); err != nil {
+		return err
+	}
 	return saveMachineTPM(ctx, r, machine, true)
 }
 
@@ -97,6 +103,24 @@ func saveMachineNetbootProtocols(ctx context.Context, r sqlRunner, machine domai
 		if _, err := r.ExecContext(ctx, "INSERT INTO machine_netboot_protocols (machine_id, protocol) VALUES (?, ?)", machine.ID, protocol); err != nil {
 			return fmt.Errorf("save machine netboot protocols: %w", err)
 		}
+	}
+	return nil
+}
+
+// saveMachineMemoryMerge stores whether the machine opts out of QEMU memory
+// merging. A new machine has no setting to replace: deleting a machine row
+// cascades it.
+func saveMachineMemoryMerge(ctx context.Context, r sqlRunner, machine domain.Machine, replace bool) error {
+	if replace {
+		if _, err := r.ExecContext(ctx, "DELETE FROM machine_memory_merge_disabled WHERE machine_id = ?", machine.ID); err != nil {
+			return fmt.Errorf("remove machine memory merge setting: %w", err)
+		}
+	}
+	if !machine.MemoryMergeDisabled {
+		return nil
+	}
+	if _, err := r.ExecContext(ctx, "INSERT INTO machine_memory_merge_disabled (machine_id) VALUES (?)", machine.ID); err != nil {
+		return fmt.Errorf("save machine memory merge setting: %w", err)
 	}
 	return nil
 }

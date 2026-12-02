@@ -36,6 +36,10 @@ not part of the core compatibility promise.
   `max_nic_slots` and `--max-nic-slots`. Existing machines acquire their first
   saved map on the next launch, which can change legacy addresses.
 
+- Stack `memory_merge`, a per-VM boolean that controls whether QEMU marks the
+  guest's RAM as mergeable by host KSM. `memory_merge: false` starts the VM
+  with `mem-merge=off`; omitting it keeps QEMU's default. It replaces appending
+  `mem-merge=off` to `machine_type`, and the two cannot be combined.
 - Stack `netboot.protocols`, the set of network boot protocols a VM's EDK2
   firmware enables. `[http]` disables EDK2 PXE so a guest network-boots over
   UEFI HTTP only, as a BlueField DPU does; omitting `netboot`, or `[pxe, http]`,

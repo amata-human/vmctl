@@ -588,6 +588,45 @@ cannot deduplicate this RAM, and unused reserved pool capacity is unavailable to
 ordinary host allocations. Do not combine this flag with an explicit
 `memory-backend` property in `machine_type`.
 
+## Memory merging (KSM)
+
+QEMU marks guest RAM as mergeable by default, so a host that runs Kernel
+Samepage Merging (KSM) scans the guest's pages and shares identical ones. Set
+`vms.<name>.memory_merge: false` to exclude one VM; vmctl then starts it with
+`mem-merge=off` in the QEMU machine options. The default is `true`; omitted and
+explicitly true settings keep QEMU's default and add nothing to the command
+line. Existing stack files need no changes. Values must be YAML booleans.
+
+```yaml
+vms:
+  worker:
+    image: library/ubuntu-arm64:latest
+    arch: aarch64
+    accelerator: kvm
+    machine_type: virt,virtualization=on
+    memory_mib: 32768
+    memory_merge: false
+```
+
+The setting is per VM, so other guests on the same host keep the memory saving.
+A guest that runs its own virtual machines is the usual candidate: on an arm64
+host with nested virtualization, every page that KSM merges in such a guest
+invalidates the guest's nested stage-2 mappings in KVM, which can slow the KSM
+scanner for the whole host to a crawl. The setting does not start, stop, or
+tune KSM on the host, and it has no effect when the host does not run KSM.
+
+`memory_merge` is the only owner of this option when it is present. A stack
+file that sets it, to either value, together with a `mem-merge` property in the
+same VM's `machine_type` is rejected. A `mem-merge` property that reaches the
+machine type another way, with `memory_merge: false`, fails at VM start with the
+same diagnostic. A `mem-merge` property in `machine_type` without `memory_merge`
+continues to work as before.
+
+Changing this setting uses `vm stack up`'s restart flow and preserves the machine
+and its disks. An in-guest reboot alone does not apply it. It can be combined
+with `hugetlb_backed: true`, where it changes nothing in practice because KSM
+never merges HugeTLB pages.
+
 ## Persistent TPM 2.0
 
 Set `vms.<name>.tpm: {}` to give a VM a TPM 2.0 that keeps its state across

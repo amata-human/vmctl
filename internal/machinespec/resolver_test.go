@@ -279,6 +279,30 @@ func TestResolveMachineTypeOverride(t *testing.T) {
 	}
 }
 
+func TestResolveMemoryMerge(t *testing.T) {
+	for _, disabled := range []bool{false, true} {
+		spec, err := Resolve(Input{Name: "node", Overrides: Overrides{MemoryMergeDisabled: disabled, Source: SourceStack}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if spec.MemoryMergeDisabled != disabled {
+			t.Fatalf("memory merge disabled=%t want=%t", spec.MemoryMergeDisabled, disabled)
+		}
+		wantSource := SourcePlatform
+		if disabled {
+			wantSource = SourceStack
+		}
+		if got := spec.Provenance.Fields[FieldMemoryMerge]; got != wantSource {
+			t.Fatalf("disabled=%t provenance=%v want=%v", disabled, got, wantSource)
+		}
+		machine := domain.Machine{MemoryMergeDisabled: !disabled}
+		spec = ResolvedMachineSpec{MemoryMergeDisabled: disabled}
+		if got := MachineDifferences(spec, machine); !reflect.DeepEqual(got, []Field{FieldMemoryMerge}) {
+			t.Fatalf("differences=%v", got)
+		}
+	}
+}
+
 func TestResolveHugeTLBBacking(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		spec, err := Resolve(Input{Name: "node", Overrides: Overrides{HugetlbBacked: enabled, Source: SourceStack}})

@@ -220,6 +220,7 @@ func (s StackService) Up(ctx context.Context, config Config, targets UpTargets, 
 		expected.NICs = append([]domain.MachineNIC(nil), target.existing.NICs...)
 		expected.CPUs = target.existing.CPUs
 		expected.HugetlbBacked = target.existing.HugetlbBacked
+		expected.MemoryMergeDisabled = target.existing.MemoryMergeDisabled
 		expected.TPM = target.existing.TPM
 		expected.MemoryMiB = target.existing.MemoryMiB
 		expected.MachineType = target.existing.MachineType
@@ -554,8 +555,8 @@ type stackMachineResourcePlan struct {
 
 func planStackMachineResources(spec machinespec.ResolvedMachineSpec, machine domain.Machine) (stackMachineResourcePlan, error) {
 	plan := stackMachineResourcePlan{
-		expected: MachineResources{QEMU: machine.QEMU, MachineType: machine.MachineType, CPUs: machine.CPUs, MemoryMiB: machine.MemoryMiB, HugetlbBacked: machine.HugetlbBacked, TPM: machine.TPM},
-		desired:  MachineResources{MachineType: spec.MachineType, CPUs: spec.CPUs, MemoryMiB: spec.MemoryMiB, HugetlbBacked: spec.HugetlbBacked, TPM: spec.TPM},
+		expected: MachineResources{QEMU: machine.QEMU, MachineType: machine.MachineType, CPUs: machine.CPUs, MemoryMiB: machine.MemoryMiB, HugetlbBacked: machine.HugetlbBacked, MemoryMergeDisabled: machine.MemoryMergeDisabled, TPM: machine.TPM},
+		desired:  MachineResources{MachineType: spec.MachineType, CPUs: spec.CPUs, MemoryMiB: spec.MemoryMiB, HugetlbBacked: spec.HugetlbBacked, MemoryMergeDisabled: spec.MemoryMergeDisabled, TPM: spec.TPM},
 	}
 	plan.desired.QEMU = machine.QEMU
 	if spec.Platform != nil {
@@ -567,7 +568,7 @@ func planStackMachineResources(spec machinespec.ResolvedMachineSpec, machine dom
 	for _, field := range machinespec.MachineDifferences(withoutNICChange, machine) {
 		switch stackDiffEffectForMachineField(field) {
 		case stackDiffRestart:
-			if field != machinespec.FieldHugetlbBacked && field != machinespec.FieldTPM && field != machinespec.FieldCPUs && field != machinespec.FieldMemory && field != machinespec.FieldMachineType {
+			if field != machinespec.FieldHugetlbBacked && field != machinespec.FieldMemoryMerge && field != machinespec.FieldTPM && field != machinespec.FieldCPUs && field != machinespec.FieldMemory && field != machinespec.FieldMachineType {
 				return stackMachineResourcePlan{}, invalidStackOperation(fmt.Sprintf("restart-mutable field %q has no stack reconciler", field))
 			}
 		case stackDiffRecreate:

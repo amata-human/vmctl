@@ -60,6 +60,9 @@ func MachineDifferences(spec ResolvedMachineSpec, machine domain.Machine) []Fiel
 	if spec.HugetlbBacked != machine.HugetlbBacked {
 		differences = append(differences, FieldHugetlbBacked)
 	}
+	if spec.MemoryMergeDisabled != machine.MemoryMergeDisabled {
+		differences = append(differences, FieldMemoryMerge)
+	}
 	if spec.TPM != machine.TPM {
 		differences = append(differences, FieldTPM)
 	}

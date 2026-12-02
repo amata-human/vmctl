@@ -186,6 +186,9 @@ func (c Config) Validate() error {
 		if err := validateNetboot(name, vm); err != nil {
 			return err
 		}
+		if err := validateMemoryMerge(vm); err != nil {
+			return fmt.Errorf("VM %q %w", name, err)
+		}
 		if _, err := vm.ResolveEnv(func(string) (string, bool) { return "", true }); err != nil {
 			return fmt.Errorf("VM %q env: %w", name, err)
 		}
@@ -294,6 +297,23 @@ func sameImageBuild(left, right ImageBuildDefinition) bool {
 // validateNetboot checks a VM's netboot protocol set. EDK2 has runtime
 // (fw_cfg) switches for its IPv4 and IPv6 PXE support but none for UEFI HTTP
 // boot, so PXE alone cannot be selected.
+// validateMemoryMerge rejects a VM that selects QEMU memory merging both
+// through memory_merge and through a mem-merge property in machine_type, so
+// the effective setting has one owner.
+func validateMemoryMerge(vm VMConfig) error {
+	if vm.MemoryMerge == nil {
+		return nil
+	}
+	// Every part is checked: QEMU also accepts the property-first form
+	// "mem-merge=off,type=virt", where the first part is not the machine name.
+	for _, property := range strings.Split(vm.MachineType, ",") {
+		if strings.HasPrefix(property, "mem-merge=") {
+			return fmt.Errorf("memory_merge conflicts with %q in machine_type; set only one", property)
+		}
+	}
+	return nil
+}
+
 func validateNetboot(name string, vm VMConfig) error {
 	if vm.Netboot == nil {
 		return nil

@@ -135,6 +135,7 @@ type VMConfig struct {
 	Netboot       *NetbootConfig              `yaml:"netboot,omitempty" stackdiff:"recreate"`
 	CPUs          int                         `yaml:"cpus,omitempty" stackdiff:"restart"`
 	HugetlbBacked bool                        `yaml:"hugetlb_backed,omitempty" stackdiff:"restart"`
+	MemoryMerge   *bool                       `yaml:"memory_merge,omitempty" stackdiff:"restart"`
 	TPM           *TPMConfig                  `yaml:"tpm,omitempty" stackdiff:"restart"`
 	MemoryMiB     int                         `yaml:"memory_mib,omitempty" stackdiff:"restart"`
 	NICs          []NICConfig                 `yaml:"nics,omitempty" stackdiff:"reconcile"`

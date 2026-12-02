@@ -333,7 +333,7 @@ func machineFromResolvedSpec(spec machinespec.ResolvedMachineSpec, createdAt tim
 		Image: spec.Image.Tag, BackingImageID: spec.Image.ID, BackingImageHash: spec.Image.Hash,
 		Arch: spec.Arch, MachineType: spec.MachineType, CPUModel: spec.CPUModel,
 		SMBIOSManufacturer: spec.SMBIOSManufacturer, SMBIOSProduct: spec.SMBIOSProduct, SMBIOSSerial: spec.SMBIOSSerial,
-		CPUs: spec.CPUs, MemoryMiB: spec.MemoryMiB, HugetlbBacked: spec.HugetlbBacked, TPM: spec.TPM, NICModel: spec.NICModel, PrimaryDisk: domain.DiskAttachment{Controller: spec.Disk.Controller}, Firmware: spec.Firmware, FirmwareImage: spec.FirmwareImage, FirmwareDigest: spec.FirmwareDigest, NetbootProtocols: append([]string(nil), spec.NetbootProtocols...),
+		CPUs: spec.CPUs, MemoryMiB: spec.MemoryMiB, HugetlbBacked: spec.HugetlbBacked, MemoryMergeDisabled: spec.MemoryMergeDisabled, TPM: spec.TPM, NICModel: spec.NICModel, PrimaryDisk: domain.DiskAttachment{Controller: spec.Disk.Controller}, Firmware: spec.Firmware, FirmwareImage: spec.FirmwareImage, FirmwareDigest: spec.FirmwareDigest, NetbootProtocols: append([]string(nil), spec.NetbootProtocols...),
 		NICs: append([]domain.MachineNIC(nil), spec.NICs...), AllowEgress: spec.AllowEgress,
 		Publications: append([]domain.PortPublication(nil), spec.Publications...),
 		Env:          maps.Clone(spec.Environment), BootOnceNetwork: spec.BootOnceNetwork,

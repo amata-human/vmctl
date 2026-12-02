@@ -140,6 +140,20 @@ func commandForHostKVM(request StartRequest, qemuRuntime Runtime, hostArchitectu
 		}
 		machineType += ",memory-backend=vm-ram"
 	}
+	if request.MemoryMergeDisabled {
+		// QEMU marks guest RAM mergeable by default, which exposes it to host
+		// KSM. Opt this guest out; an explicit mem-merge property in the
+		// machine type would make the effective setting ambiguous.
+		for _, property := range strings.Split(machineType, ",")[1:] {
+			if strings.HasPrefix(property, "mem-merge=") {
+				return "", nil, &diagnostic.Error{
+					Code: diagnostic.CodeInvalidInput, Summary: "memory_merge conflicts with the machine type mem-merge property",
+					Hint: "remove mem-merge from machine_type when memory_merge is set",
+				}
+			}
+		}
+		machineType += ",mem-merge=off"
+	}
 	args := []string{
 		"-name", request.Name,
 		"-machine", machineType,

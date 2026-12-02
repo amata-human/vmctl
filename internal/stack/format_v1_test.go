@@ -181,6 +181,7 @@ func TestV1RejectsInvalidSemanticsAtSourceField(t *testing.T) {
 		{"IP", "    nics: {_port: {network: _lan, ip: invalid}}\n", "networks: {_lan: {}}\n", "/machines/_node/nics/_port/ip"},
 		{"MAC", "    nics: {_port: {network: _lan, mac: '01:00:00:00:00:01'}}\n", "networks: {_lan: {}}\n", "/machines/_node/nics/_port/mac"},
 		{"capacity", "    max_nic_slots: 1\n    nics: {_a: {network: _lan}, _b: {network: _lan}}\n", "networks: {_lan: {}}\n", "/machines/_node/max_nic_slots"},
+		{"memory merge twice", "    machine_type: virt,mem-merge=off\n    memory_merge: false\n", "", "/machines/_node/memory_merge"},
 		{"duration overflow", "    ready_timeout: 999999999999999999999h\n", "", "/machines/_node/ready_timeout"},
 		{"duration rounds to zero", "    ready_timeout: 0.0000000001ns\n", "", "/machines/_node/ready_timeout"},
 		{"probe limit", "    probes: {readiness: {provider: ssh, timeout: 11m}}\n", "", "/machines/_node/probes/readiness/timeout"},
@@ -200,6 +201,28 @@ func TestV1RejectsInvalidSemanticsAtSourceField(t *testing.T) {
 				t.Fatalf("missing source context: %v", err)
 			}
 		})
+	}
+}
+
+func TestV1MemoryMerge(t *testing.T) {
+	for _, test := range []struct {
+		field string
+		want  *bool
+	}{
+		{"", nil},
+		{"    memory_merge: true\n", new(true)},
+		{"    memory_merge: false\n", new(false)},
+	} {
+		config, err := decode(filepath.Join(t.TempDir(), "vm.yaml"), []byte("version: \"1.0\"\nname: _lab\nmachines:\n  _node:\n    image: demo/base:latest\n"+test.field))
+		if err != nil {
+			t.Fatalf("field=%q: %v", test.field, err)
+		}
+		if got := config.VMs["_node"].MemoryMerge; !reflect.DeepEqual(got, test.want) {
+			t.Fatalf("field=%q: memory merge = %v", test.field, got)
+		}
+	}
+	if _, err := decode(filepath.Join(t.TempDir(), "vm.yaml"), []byte("version: \"1.0\"\nname: _lab\nmachines:\n  _node:\n    image: demo/base:latest\n    memory_merge: 1\n")); err == nil {
+		t.Fatal("accepted a non-boolean memory_merge")
 	}
 }
 

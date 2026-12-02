@@ -30,6 +30,11 @@ func (vm *VMConfig) UnmarshalYAML(node *yaml.Node) error {
 			if value.Kind != yaml.ScalarNode || value.Tag != "!!bool" {
 				return fmt.Errorf("line %d: hugetlb_backed must be a boolean", value.Line)
 			}
+		case "memory_merge":
+			value := node.Content[i+1]
+			if value.Kind != yaml.ScalarNode || value.Tag != "!!bool" {
+				return fmt.Errorf("line %d: memory_merge must be a boolean", value.Line)
+			}
 		case "tpm":
 			if value := node.Content[i+1]; value.Kind != yaml.MappingNode {
 				return fmt.Errorf("line %d: tpm must be a mapping; use tpm: {} to attach a TPM and omit tpm for none", value.Line)

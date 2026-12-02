@@ -156,6 +156,31 @@ func TestUpdateStackResourcesTogglesHugeTLB(t *testing.T) {
 	}
 }
 
+func TestUpdateStackResourcesTogglesMemoryMerge(t *testing.T) {
+	store := state.MustNew(t.TempDir())
+	machine := domain.Machine{ID: "node", Name: "node", Stack: "demo", State: domain.MachineStopped, CPUs: 2, MemoryMiB: 2048, DiskPath: "/existing/disk.qcow2"}
+	if err := store.Add(t.Context(), machine); err != nil {
+		t.Fatal(err)
+	}
+	service := NewMachineService(store, nil, nil, nil)
+	expected := StackMachineResources{CPUs: 2, MemoryMiB: 2048}
+	for _, disabled := range []bool{true, false} {
+		desired := expected
+		desired.MemoryMergeDisabled = disabled
+		if _, err := service.UpdateStackResources(t.Context(), machine.ID, "demo", expected, desired); err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.Resolve(t.Context(), machine.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.MemoryMergeDisabled != disabled || got.ID != machine.ID || got.DiskPath != machine.DiskPath {
+			t.Fatalf("unexpected machine: %+v", got)
+		}
+		expected = desired
+	}
+}
+
 func TestUpdateStackResourcesPersistsResolvedRuntimeAndRejectsStaleBuild(t *testing.T) {
 	store := state.MustNew(t.TempDir())
 	t.Cleanup(func() {

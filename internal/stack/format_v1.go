@@ -531,6 +531,9 @@ func (c Config) validateV1() error {
 		if vm.MaxNICSlots != nil && len(vm.NICs) > *vm.MaxNICSlots {
 			return c.v1Problem(path+"/max_nic_slots", fmt.Sprintf("NIC capacity %d is less than the %d declared NICs", *vm.MaxNICSlots, len(vm.NICs)), nil)
 		}
+		if err := validateMemoryMerge(vm); err != nil {
+			return c.v1Problem(path+"/memory_merge", "memory merging is configured twice", err)
+		}
 		macs := map[string]string{}
 		for _, nic := range vm.NICs {
 			if nic.Name != "" {

@@ -81,6 +81,14 @@ $defs:
         description: Preallocate guest memory from the host HugeTLB pool; host availability must be checked and changes require restart.
         type: boolean
         default: false
+      memory_merge:
+        description: >-
+          Allow the host to merge this guest's identical memory pages (KSM). Omission
+          or true keeps QEMU's default; false starts the guest with mem-merge=off.
+          It cannot be combined with a mem-merge property in machine_type, and
+          changes require restart.
+        type: boolean
+        default: true
       max_nic_slots:
         description: >-
           Ordinary NIC capacity, 1–33, default 8. It must also cover this VM's NIC

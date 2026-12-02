@@ -836,6 +836,64 @@ func TestHugeTLBStackConfiguration(t *testing.T) {
 	}
 }
 
+func TestMemoryMergeStackConfiguration(t *testing.T) {
+	for _, test := range []struct {
+		field string
+		want  *bool
+	}{
+		{"", nil},
+		{"    memory_merge: true\n", new(true)},
+		{"    memory_merge: false\n", new(false)},
+	} {
+		config, err := decode("/tmp/vm.yaml", []byte("vms:\n  node:\n    image: base\n"+test.field))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := config.VMs["node"].MemoryMerge; !reflect.DeepEqual(got, test.want) {
+			t.Fatalf("field=%q: %+v", test.field, config.VMs["node"])
+		}
+		encoded, err := Marshal(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(encoded), "memory_merge") != (test.want != nil) {
+			t.Fatalf("field=%q normalized output:\n%s", test.field, encoded)
+		}
+		roundtrip, err := decode("/tmp/vm.yaml", encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := roundtrip.VMs["node"].MemoryMerge; !reflect.DeepEqual(got, test.want) {
+			t.Fatal("round trip changed memory merge setting")
+		}
+	}
+	for _, value := range []string{"1", "null", "yes", "\"false\"", "[]"} {
+		_, err := decode("/tmp/vm.yaml", []byte("vms:\n  node:\n    image: base\n    memory_merge: "+value+"\n"))
+		if err == nil || err.Error() != "line 4: memory_merge must be a boolean" {
+			t.Fatalf("value=%s error=%v", value, err)
+		}
+	}
+	for _, value := range []string{"true", "false"} {
+		for _, property := range []string{"mem-merge=off", "mem-merge=on"} {
+			_, err := decode("/tmp/vm.yaml", []byte("vms:\n  node:\n    image: base\n    machine_type: virt,virtualization=on,"+property+"\n    memory_merge: "+value+"\n"))
+			want := `VM "node" memory_merge conflicts with "` + property + `" in machine_type; set only one`
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("memory_merge=%s %s error=%v, want %q", value, property, err, want)
+			}
+		}
+	}
+	// The property-first form of machine_type conflicts as well.
+	if _, err := decode("/tmp/vm.yaml", []byte("vms:\n  node:\n    image: base\n    machine_type: mem-merge=off,type=virt\n    memory_merge: true\n")); err == nil || !strings.Contains(err.Error(), `memory_merge conflicts with "mem-merge=off" in machine_type; set only one`) {
+		t.Fatalf("property-first mem-merge error=%v", err)
+	}
+	if _, err := decode("/tmp/vm.yaml", []byte("vms:\n  node:\n    image: base\n    machine_type: virt,mem-merge=off\n")); err != nil {
+		t.Fatalf("mem-merge in machine_type without memory_merge: %v", err)
+	}
+	if got := stackDiffEffectForMachineField(machinespec.FieldMemoryMerge); got != stackDiffRestart {
+		t.Fatalf("effect=%s", got)
+	}
+}
+
 func TestTPMStackConfiguration(t *testing.T) {
 	for _, field := range []string{"", "    tpm: {}\n", "    tpm:\n      {}\n"} {
 		config, err := decode("/tmp/vm.yaml", []byte("vms:\n  node:\n    image: base\n"+field))

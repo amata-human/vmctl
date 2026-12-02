@@ -291,6 +291,7 @@ examples:
         cpus: 2
         memory_mib: 2048
         hugetlb_backed: false
+        memory_merge: true
         max_nic_slots: 8
         nics:
           _primary:

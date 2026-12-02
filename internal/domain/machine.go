@@ -74,6 +74,7 @@ type Machine struct {
 	NetbootProtocols     []string           `json:"netboot_protocols,omitempty"`
 	CPUs                 int                `json:"cpus"`
 	HugetlbBacked        bool               `json:"hugetlb_backed,omitempty"`
+	MemoryMergeDisabled  bool               `json:"memory_merge_disabled,omitempty"`
 	TPM                  bool               `json:"tpm,omitempty"`
 	MemoryMiB            int                `json:"memory_mib"`
 	NICs                 []MachineNIC       `json:"nics"`
