@@ -187,6 +187,9 @@ func (c Config) Validate() error {
 		if _, err := acceleration.Parse(vm.Accelerator); err != nil {
 			return fmt.Errorf("VM %q accelerator: %w", name, err)
 		}
+		if err := domain.ValidateBootOrder(name, vm.BootOrderSources()); err != nil {
+			return err
+		}
 		if err := validateNetboot(name, vm); err != nil {
 			return err
 		}

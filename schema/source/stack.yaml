@@ -283,6 +283,9 @@ examples:
           serial: LAB001
           x-metadata: {_asset: _server}
         firmware: ./firmware.fd
+        boot_order:
+          - source: network
+          - source: disk
         netboot:
           protocols: [http]
           x-metadata: {_purpose: http-boot}

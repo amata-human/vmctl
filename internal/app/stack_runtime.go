@@ -24,6 +24,7 @@ import (
 
 type ConfigureStackPowerBinding func(context.Context, string, string, time.Time) error
 type AttachStackMachineNetwork func(context.Context, string, string, domain.MachineNIC) (domain.Machine, error)
+type UpdateStackMachineBootOrder func(context.Context, string, string, []string, []string) (domain.Machine, error)
 type UpdateStackMachineResources func(context.Context, string, string, lifecycle.StackMachineResources, lifecycle.StackMachineResources) (domain.Machine, error)
 type UpdateStackMachineHardware func(context.Context, string, string, lifecycle.StackMachineHardware, lifecycle.StackMachineHardware) (domain.Machine, error)
 type UpdateStackMachineNetworks func(context.Context, string, string, []domain.MachineNIC, []domain.MachineNIC) (domain.Machine, error)
@@ -46,6 +47,7 @@ type StackRuntimeConfig struct {
 	CreateMachine          CreateResolvedMachine
 	ConfigurePowerBinding  ConfigureStackPowerBinding
 	AttachMachineNetwork   AttachStackMachineNetwork
+	UpdateMachineBootOrder UpdateStackMachineBootOrder
 	UpdateMachineResources UpdateStackMachineResources
 	UpdateMachineNetworks  UpdateStackMachineNetworks
 	UpdateMachineHardware  UpdateStackMachineHardware
@@ -198,6 +200,15 @@ func (r *stackRuntime) AttachMachineNetwork(ctx context.Context, target, stack s
 	opCtx, cancel := context.WithTimeout(ctx, r.config.VMDConfig.NetworkOperationTimeout)
 	defer cancel()
 	return r.config.AttachMachineNetwork(opCtx, target, stack, nic)
+}
+
+func (r *stackRuntime) UpdateMachineBootOrder(ctx context.Context, target, stack string, expected, desired []string) (domain.Machine, error) {
+	if r.config.UpdateMachineBootOrder == nil {
+		return domain.Machine{}, unavailableMachineOperation("update stack machine boot order")
+	}
+	opCtx, cancel := context.WithTimeout(ctx, r.config.VMDConfig.ActionTimeout)
+	defer cancel()
+	return r.config.UpdateMachineBootOrder(opCtx, target, stack, expected, desired)
 }
 
 func (r *stackRuntime) UpdateMachineResources(ctx context.Context, target, stack string, expected, desired vmstack.MachineResources) (domain.Machine, error) {

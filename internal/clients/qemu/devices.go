@@ -160,10 +160,10 @@ func nativeDeviceArguments(request StartRequest, runtime Runtime, isa, machine s
 		if d.Interface.PCIROMBytes != 0 {
 			frontend += fmt.Sprintf(",pci-rom-bytes=%d", d.Interface.PCIROMBytes)
 		}
-		if request.BootOnceNetwork {
+		if request.BootOnceNetwork || len(request.BootOrder) != 0 {
 			bootDevice, selected := oneShotNetworkBootDevice(request, isa)
 			if selected && bootDevice == nativeDeviceID(i) {
-				frontend += ",bootindex=1"
+				frontend += ",bootindex=" + strconv.Itoa(networkBootIndex(request))
 			}
 		}
 		if !d.Interface.UsesUSB(d.Parameters) && d.Interface.DeferredReady {

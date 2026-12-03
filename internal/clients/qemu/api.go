@@ -127,19 +127,23 @@ type StartRequest struct {
 	MemoryMiB           int
 	DiskPath            string
 	ConfigDrivePath     string
-	BootPersistent      bool
-	BootOnceNetwork     bool
-	BootOnceVolumeID    string
-	BeforeGuestStart    func(context.Context) error
-	VsockCID            uint32
-	GuestAgent          bool
-	WaitForCloudInit    bool
-	Accelerator         acceleration.Policy
-	NICs                []NIC
-	AllowEgress         bool
-	PortForwards        []PortForward
-	Devices             []NativeDevice
-	Volumes             []Volume
+	// BootOrder is the reserved default order, absent for an explicit override.
+	BootOrder []string
+	// ResetBootOrder restores the default after firmware snapshots a one-time override.
+	ResetBootOrder   []string
+	BootPersistent   bool
+	BootOnceNetwork  bool
+	BootOnceVolumeID string
+	BeforeGuestStart func(context.Context) error
+	VsockCID         uint32
+	GuestAgent       bool
+	WaitForCloudInit bool
+	Accelerator      acceleration.Policy
+	NICs             []NIC
+	AllowEgress      bool
+	PortForwards     []PortForward
+	Devices          []NativeDevice
+	Volumes          []Volume
 	// TPMStateDir attaches a persistent swtpm TPM 2.0 whose state lives in
 	// this directory; empty means no TPM.
 	TPMStateDir string

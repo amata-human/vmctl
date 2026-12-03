@@ -16,6 +16,7 @@ import (
 	"github.com/NVIDIA/vmctl/internal/acceleration"
 	"github.com/NVIDIA/vmctl/internal/domain"
 	"github.com/NVIDIA/vmctl/internal/identifier"
+	"github.com/NVIDIA/vmctl/internal/lifecycle"
 	"github.com/NVIDIA/vmctl/internal/machinespec"
 	"github.com/NVIDIA/vmctl/internal/pciplan"
 	"github.com/NVIDIA/vmctl/internal/state"
@@ -115,6 +116,10 @@ func (r *recordingRuntime) ConfigurePowerBinding(_ context.Context, bmcMachineID
 func (r *recordingRuntime) AttachMachineNetwork(_ context.Context, target, _ string, nic domain.MachineNIC) (domain.Machine, error) {
 	r.events = append(r.events, "attach-network:"+target+":"+nic.NetworkName)
 	return domain.Machine{ID: target, State: domain.MachineRunning}, nil
+}
+func (r *recordingRuntime) UpdateMachineBootOrder(ctx context.Context, target, stack string, expected, desired []string) (domain.Machine, error) {
+	r.events = append(r.events, "update-boot-order:"+target)
+	return lifecycle.NewMachineService(r.store, nil, nil, nil).UpdateStackBootOrder(ctx, target, stack, expected, desired)
 }
 func (r *recordingRuntime) UpdateMachineResources(_ context.Context, target, _ string, _, desired MachineResources) (domain.Machine, error) {
 	r.events = append(r.events, fmt.Sprintf("update-resources:%s:%d:%d", target, desired.CPUs, desired.MemoryMiB))

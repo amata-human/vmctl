@@ -34,10 +34,7 @@ type bootSelectionBroker interface {
 }
 
 func machineBootSelection(machine domain.Machine) bootSelectionResponse {
-	result := bootSelectionResponse{Pending: bootSelectionStatus{Device: "disk"}}
-	if machine.BootSetting != nil {
-		result.Pending = optionStatus(machine.BootSetting.Option)
-	}
+	result := bootSelectionResponse{Pending: optionStatus(bootselection.Reserve(machine, "").Option)}
 	if machine.BootIntent != nil {
 		reserved := optionStatus(machine.BootIntent.Option)
 		result.Reserved = &reserved

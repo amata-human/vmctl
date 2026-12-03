@@ -115,8 +115,19 @@ cleanup() {
 trap cleanup EXIT
 case "$mode" in
   running)
-    sleep 30 &
+    # Do not signal a child that is still starting. Install its TERM handler
+    # before publishing readiness, just as the cooperative daemon fixture does.
+    ready_file="$case_directory/running.ready"
+    bash -c 'trap "exit 0" TERM; : > "$1"; while :; do :; done' _ "$ready_file" &
     child_pid=$!
+    for ((attempt = 0; attempt < 100; attempt++)); do
+      [[ -f "$ready_file" ]] && break
+      sleep 0.01
+    done
+    if [[ ! -f "$ready_file" ]]; then
+      printf 'EXIT-trap fixture did not become ready: %s\n' "$ready_file" >&2
+      exit 1
+    fi
     ;;
   exited | failed)
     child_status=0
@@ -140,8 +151,10 @@ SH
       "$case_directory/stderr" \
       || fail 'a failed child lost its cleanup diagnostic inside an EXIT trap'
   else
-    [[ ! -s "$case_directory/stderr" ]] \
-      || fail "the $mode child emitted an unexpected cleanup diagnostic inside an EXIT trap"
+    if [[ -s "$case_directory/stderr" ]]; then
+      cat "$case_directory/stderr" >&2
+      fail "the $mode child emitted an unexpected cleanup diagnostic inside an EXIT trap"
+    fi
   fi
 }
 

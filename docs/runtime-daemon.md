@@ -330,8 +330,10 @@ fails and consumed only after a successful launch. When a restart is accepted,
 its current override is snapshotted in the durable boot intent. A later definition
 changes the following boot without changing the accepted restart. It is
 independent of the image's declarative `boot-once-network` setting and is not
-stack desired state. General libvirt definitions, persistent network boot,
-virtual media, and arbitrary boot devices remain outside this protocol.
+stack desired state. General libvirt definitions, persistent boot changes through
+this legacy protocol, virtual media, and arbitrary boot devices remain outside
+this protocol. The separate stack `boot_order` field supplies the default when
+no override applies; the legacy disk definition clears the override.
 
 Starts and restarts share durable boot recovery. Restarts first shut down the
 original runtime; their replacement follows the same launch path as a start.
@@ -340,6 +342,19 @@ accepted reservations, and `machine_runtimes` stores attempt identity and phase.
 The runtime monitor queues accepted work even before a process exists, and daemon
 startup resumes it after a crash. Request deadlines do not delete boot intent.
 See [boot-source protocol and migration](bmc-media-boot-once.md).
+
+### Declarative boot defaults
+
+A stack machine's optional `boot_order` supplies persistent device priority
+when no BMC selection applies. A BMC's one-time or persistent selection wins.
+The accepted boot intent snapshots the machine default independently of the
+BMC setting. Completion consumes only a matching one-time BMC selection, never
+the declarative default. For one-time boots, QEMU's initial firmware snapshot
+uses the selection, and boot indexes are restored before execution so subsequent
+guest resets use the default. Omitted defaults preserve existing boot behavior.
+Changing the stack default saves it for the next VM launch without restarting or
+recreating the guest. Current runtime boot indexes and accepted boot snapshots
+remain unchanged.
 
 ## Recovery
 

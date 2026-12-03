@@ -268,6 +268,7 @@ func NewRuntimeFactory(dependencies RuntimeDependencies) RuntimeFactory {
 			CreateMachine:          resourceService.Create,
 			ConfigurePowerBinding:  mediaResourceService.ConfigurePowerBinding,
 			AttachMachineNetwork:   resourceService.AttachStackNetwork,
+			UpdateMachineBootOrder: resourceService.UpdateStackBootOrder,
 			UpdateMachineResources: resourceService.UpdateStackResources,
 			UpdateMachineNetworks:  resourceService.UpdateStackNetworks,
 			UpdateMachineHardware:  resourceService.UpdateStackHardware,

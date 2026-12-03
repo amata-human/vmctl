@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/NVIDIA/vmctl/internal/action"
+	"github.com/NVIDIA/vmctl/internal/domain"
 	"github.com/NVIDIA/vmctl/internal/logging"
 	"github.com/NVIDIA/vmctl/internal/subprocess"
 )
@@ -410,6 +411,20 @@ func (c *Live) configureOneShotBoot(ctx context.Context, request StartRequest, r
 	if request.BootOnceVolumeID != "" {
 		return c.configureOneShotMediaBoot(ctx, request, runtime)
 	}
+	if len(request.ResetBootOrder) != 0 {
+		if err := c.configureDefaultBootOrder(ctx, request, runtime); err != nil {
+			return err
+		}
+		if request.BeforeGuestStart != nil {
+			if err := request.BeforeGuestStart(ctx); err != nil {
+				return err
+			}
+		}
+		if err := action.Do(ctx, DescribeOperation(OperationResume), func() error { return c.monitor().Execute(ctx, runtime.QMPPath, "cont") }); err != nil {
+			return &ControlError{Operation: "resume after restoring default boot order", Socket: runtime.QMPPath, Cause: err}
+		}
+		return nil
+	}
 	if request.BootPersistent || !needsOneShotNetworkBootDisarm(request, hostArchitecture) {
 		if request.BeforeGuestStart != nil {
 			if err := request.BeforeGuestStart(ctx); err != nil {
@@ -511,6 +526,9 @@ func (c *Live) configureOneShotMediaBoot(ctx context.Context, request StartReque
 		return nil
 	}); err != nil {
 		return &ControlError{Operation: "configure one-shot media boot", Socket: runtime.QMPPath, Cause: err}
+	}
+	if err := c.configureDefaultBootOrder(ctx, request, runtime); err != nil {
+		return err
 	}
 	if err := request.BeforeGuestStart(ctx); err != nil {
 		return err
@@ -618,4 +636,40 @@ func (c *Live) FinishStart(ctx context.Context, request StartRequest, runtime Ru
 		host = gort.GOARCH
 	}
 	return c.configureOneShotBoot(ctx, request, runtime, host)
+}
+
+// Restore the default only after QEMU has snapshotted the one-time order. The
+// current firmware boot sees the override; a guest reset sees the default.
+func (c *Live) configureDefaultBootOrder(ctx context.Context, request StartRequest, runtime Runtime) error {
+	if len(request.ResetBootOrder) == 0 {
+		return nil
+	}
+	monitor, ok := c.monitor().(BootIndexMonitor)
+	if !ok {
+		return &ControlError{Operation: "restore default boot order", Socket: runtime.QMPPath, Cause: errors.New("QMP monitor does not support boot-index changes")}
+	}
+	network, hasNetwork := oneShotNetworkBootDevice(request, request.Architecture)
+	devices := map[string]string{domain.BootNetwork: network, domain.BootDisk: "vm-root-device"}
+	present := map[string]bool{domain.BootNetwork: hasNetwork, domain.BootDisk: request.DiskPath != ""}
+	if err := action.Do(ctx, "restore QEMU default boot order", func() error {
+		// Clear both priorities before assigning either to avoid duplicate indexes.
+		for _, source := range request.ResetBootOrder {
+			if present[source] {
+				if err := monitor.SetBootIndex(ctx, runtime.QMPPath, devices[source], -1); err != nil {
+					return err
+				}
+			}
+		}
+		for index, source := range request.ResetBootOrder {
+			if present[source] {
+				if err := monitor.SetBootIndex(ctx, runtime.QMPPath, devices[source], index+1); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		return &ControlError{Operation: "restore default boot order", Socket: runtime.QMPPath, Cause: err}
+	}
+	return nil
 }

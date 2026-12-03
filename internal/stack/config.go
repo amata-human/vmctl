@@ -139,6 +139,7 @@ type VMConfig struct {
 	Disk          DiskConfig                  `yaml:"-" stackdiff:"recreate"`
 	FirmwareImage *FirmwareImageConfig        `yaml:"-" stackdiff:"recreate"`
 	Firmware      string                      `yaml:"-" stackdiff:"recreate"`
+	BootOrder     []BootOrderEntry            `yaml:"boot_order,omitempty" stackdiff:"reconcile"`
 	Netboot       *NetbootConfig              `yaml:"netboot,omitempty" stackdiff:"recreate"`
 	CPUs          int                         `yaml:"cpus,omitempty" stackdiff:"restart"`
 	HugetlbBacked bool                        `yaml:"hugetlb_backed,omitempty" stackdiff:"restart"`
@@ -168,6 +169,24 @@ type VMConfig struct {
 // options yet; the mapping form leaves room for TPM settings without another
 // schema change.
 type TPMConfig struct{}
+
+// BootOrderEntry selects one device class. Protocol choice belongs to Netboot.
+// Mapping entries leave room for explicit device selectors in future formats.
+type BootOrderEntry struct {
+	Source string `yaml:"source"`
+}
+
+// BootOrderSources adapts YAML entries to the durable device-priority policy.
+func (vm VMConfig) BootOrderSources() []string {
+	if vm.BootOrder == nil {
+		return nil
+	}
+	sources := make([]string, len(vm.BootOrder))
+	for index, entry := range vm.BootOrder {
+		sources[index] = entry.Source
+	}
+	return sources
+}
 
 // NetbootConfig selects the network boot protocols a VM's UEFI firmware
 // enables. Protocols is a set, not an order.

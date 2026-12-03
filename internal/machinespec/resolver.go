@@ -60,7 +60,7 @@ func Resolve(input Input) (ResolvedMachineSpec, error) {
 				FieldArch:  SourcePlatform, FieldMachineType: SourcePlatform,
 				FieldCPUModel: SourcePlatform, FieldSMBIOSManufacturer: SourcePlatform, FieldSMBIOSProduct: SourcePlatform, FieldSMBIOSSerial: SourcePlatform, FieldCPUs: SourcePlatform,
 				FieldHugetlbBacked: SourcePlatform, FieldMemoryMerge: SourcePlatform, FieldTPM: SourcePlatform, FieldMemory: SourcePlatform, FieldNICModel: SourcePlatform, FieldDiskController: SourcePlatform,
-				FieldFirmware: SourcePlatform, FieldNetbootProtocols: SourcePlatform, FieldNICs: intentSource,
+				FieldFirmware: SourcePlatform, FieldNetbootProtocols: SourcePlatform, FieldBootOrder: SourcePlatform, FieldNICs: intentSource,
 				FieldAllowEgress: SourcePlatform, FieldPublications: intentSource,
 				FieldEnvironment: SourcePlatform, FieldBootOnceNetwork: SourcePlatform,
 				FieldVsockCID: intentSource, FieldSSHUser: SourcePlatform,
@@ -165,6 +165,13 @@ func Resolve(input Input) (ResolvedMachineSpec, error) {
 	if input.Overrides.NICModel != "" {
 		resolved.NICModel = input.Overrides.NICModel
 		resolved.Provenance.Fields[FieldNICModel] = overrideSource
+	}
+	if err := domain.ValidateBootOrder(input.Name, input.Overrides.BootOrder); err != nil {
+		return ResolvedMachineSpec{}, err
+	}
+	resolved.BootOrder = append([]string(nil), input.Overrides.BootOrder...)
+	if input.Overrides.BootOrder != nil {
+		resolved.Provenance.Fields[FieldBootOrder] = overrideSource
 	}
 	// PXE and HTTP together are the firmware default, so they resolve (and are
 	// stored) as unset.

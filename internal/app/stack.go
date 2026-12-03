@@ -632,7 +632,7 @@ func (s stackApplication) resolveMachineSpec(ctx context.Context, config vmstack
 		Image: image, ImageSource: machinespec.SourceStack,
 		NICs: nics, Publications: publications,
 		Overrides: machinespec.Overrides{
-			BoardType: boardType, Arch: vm.Arch, MachineType: vm.MachineType, CPUModel: vm.CPUModel, NICModel: vm.NICModel, Disk: domain.DiskAttachment{Controller: vm.Disk.Controller}, SMBIOSManufacturer: smbios.Manufacturer, SMBIOSProduct: smbios.Product, SMBIOSSerial: smbios.Serial, Firmware: vm.Firmware, NetbootProtocols: vm.NetbootProtocols(), CPUs: vm.CPUs, MemoryMiB: vm.MemoryMiB, HugetlbBacked: vm.HugetlbBacked, MemoryMergeDisabled: vm.MemoryMerge != nil && !*vm.MemoryMerge, TPM: vm.TPM != nil, AllowEgress: vm.AllowEgress,
+			BoardType: boardType, Arch: vm.Arch, MachineType: vm.MachineType, CPUModel: vm.CPUModel, NICModel: vm.NICModel, Disk: domain.DiskAttachment{Controller: vm.Disk.Controller}, SMBIOSManufacturer: smbios.Manufacturer, SMBIOSProduct: smbios.Product, SMBIOSSerial: smbios.Serial, Firmware: vm.Firmware, NetbootProtocols: vm.NetbootProtocols(), CPUs: vm.CPUs, MemoryMiB: vm.MemoryMiB, HugetlbBacked: vm.HugetlbBacked, MemoryMergeDisabled: vm.MemoryMerge != nil && !*vm.MemoryMerge, TPM: vm.TPM != nil, AllowEgress: vm.AllowEgress, BootOrder: vm.BootOrderSources(),
 			Environment: environment, ProbeOverride: probeOverride, Source: machinespec.SourceStack,
 		},
 	})

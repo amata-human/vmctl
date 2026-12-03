@@ -47,6 +47,10 @@ selection without resetting, ejecting media, or changing a reserved restart:
 vm-bmc-virsh boot-default power-target
 ```
 
+Clearing the selection returns to the stack's `boot_order`, or the legacy disk
+policy when it is omitted. Boot-selection reads report the next effective
+source, including this default, separately from any already accepted boot.
+
 The shim checks the response version and the exact selected media ID. An older
 daemon rejects the new operation; an absent or mismatched acknowledgement is
 an error. Existing `dumpxml`/`define` disk/network behavior remains available.
@@ -157,8 +161,9 @@ does not eject media, and an explicit later selection can boot the same media
 again.
 
 For one-time media and network boot, QEMU snapshots the selected device's boot
-priority while CPUs are paused. Removing its runtime priority before execution
-makes subsequent guest resets use normal boot ordering. Persistent selections
+priority while CPUs are paused. Before execution, vmctl restores the configured
+`boot_order` for subsequent guest resets, or removes the temporary priority when
+no explicit default exists. Persistent selections
 retain their priority and remain effective for later boots.
 
 Firmware connects only boot-order devices. While a one-time media boot is

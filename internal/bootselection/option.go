@@ -40,10 +40,15 @@ func ValidateSetting(setting domain.BootSetting) error {
 	return ValidateOption(setting.Option)
 }
 
-// Reserve snapshots selection. With no override, disk is the default source;
-// firmware remains responsible for fallback when no primary disk is available.
+// Reserve snapshots both the default order and any overriding BMC selection.
+// Omission retains the legacy disk policy. A completed one-time selection does
+// not consume the machine default.
 func Reserve(machine domain.Machine, intentID string) domain.BootIntent {
 	intent := domain.BootIntent{ID: intentID, Option: domain.BootOption{Source: domain.BootDisk}, Lifetime: domain.BootPersistent}
+	intent.DefaultBootOrder = append([]string(nil), machine.BootOrder...)
+	if len(intent.DefaultBootOrder) != 0 {
+		intent.Option.Source = intent.DefaultBootOrder[0]
+	}
 	if machine.BootSetting != nil {
 		intent.SettingID = machine.BootSetting.ID
 		intent.Option = machine.BootSetting.Option

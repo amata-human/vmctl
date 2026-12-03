@@ -44,6 +44,12 @@ func (nic NIC) linkID() string {
 }
 
 func commandForHostKVM(request StartRequest, qemuRuntime Runtime, hostArchitecture string, kvmAvailable bool) (string, []string, error) {
+	if err := domain.ValidateBootOrder(request.Name, request.BootOrder); err != nil {
+		return "", nil, err
+	}
+	if err := domain.ValidateBootOrder(request.Name, request.ResetBootOrder); err != nil {
+		return "", nil, err
+	}
 	if request.BoardType == domain.BlueFieldBMCBoard {
 		return blueFieldBMCCommand(request, qemuRuntime)
 	}
@@ -237,12 +243,12 @@ func commandForHostKVM(request StartRequest, qemuRuntime Runtime, hostArchitectu
 		}
 	}
 	networkBootDeviceID, networkBootAssigned := oneShotNetworkBootDevice(request, hostArchitecture)
-	indexedNetworkBoot := request.BootOnceNetwork && networkBootAssigned
+	indexedNetworkBoot := (request.BootOnceNetwork || len(request.BootOrder) != 0) && networkBootAssigned
 	indexedDiskBoot := request.DiskPath != "" && (guestISA == architecture.AArch64 || guestISA == architecture.X86_64)
 	if request.DiskPath != "" {
 		if indexedDiskBoot {
 			bootIndex := 1
-			if indexedNetworkBoot {
+			if indexedNetworkBoot && networkBootIndex(request) == 1 {
 				bootIndex = 2
 			}
 			rootDevice := "virtio-blk-pci,id=vm-root-device,drive=vm-root-disk,bootindex=" + strconv.Itoa(bootIndex)
@@ -314,7 +320,7 @@ func commandForHostKVM(request StartRequest, qemuRuntime Runtime, hostArchitectu
 		}
 		if indexedNetworkBoot && !indexedNetworkBootAssigned {
 
-			device += ",bootindex=1"
+			device += ",bootindex=" + strconv.Itoa(networkBootIndex(request))
 			indexedNetworkBootAssigned = true
 		}
 		tapBackend := "tap,id=" + backendID + ",ifname=" + nic.Tap + ",script=no,downscript=no"
@@ -327,8 +333,11 @@ func commandForHostKVM(request StartRequest, qemuRuntime Runtime, hostArchitectu
 	if request.AllowEgress {
 		usernet := "stream,id=egress,server=off,addr.type=unix,addr.path=" + strings.ReplaceAll(filepath.Join(filepath.Dir(qemuRuntime.QMPPath), "egress.sock"), ",", ",,") + ",reconnect-ms=1000"
 		device := nicModel + placements["egress"] + ",netdev=egress"
+		if !indexedNetworkBoot && len(request.ResetBootOrder) != 0 {
+			device += ",id=" + oneShotNetworkBootDeviceID
+		}
 		if indexedNetworkBoot && !indexedNetworkBootAssigned {
-			device += ",id=" + networkBootDeviceID + ",bootindex=1"
+			device += ",id=" + networkBootDeviceID + ",bootindex=" + strconv.Itoa(networkBootIndex(request))
 			indexedNetworkBootAssigned = true
 		}
 		args = append(args, "-netdev", usernet, "-device", device)
@@ -337,7 +346,7 @@ func commandForHostKVM(request StartRequest, qemuRuntime Runtime, hostArchitectu
 	if request.ObserveLifecycle {
 		args = append(args, "-qmp", "unix:"+LifecycleSocket(qemuRuntime.QMPPath)+",server=on,wait=off")
 	}
-	if hasDisconnectedNIC(request) || request.LeavePaused || request.RestoreExecution != "" || request.BeforeGuestStart != nil || request.ObserveLifecycle || hasDeferredNativeDevices(request) || request.BootOnceVolumeID != "" || indexedNetworkBoot && request.DiskPath != "" && indexedNetworkBootAssigned {
+	if len(request.ResetBootOrder) != 0 || hasDisconnectedNIC(request) || request.LeavePaused || request.RestoreExecution != "" || request.BeforeGuestStart != nil || request.ObserveLifecycle || hasDeferredNativeDevices(request) || request.BootOnceVolumeID != "" || !request.BootPersistent && indexedNetworkBoot && request.DiskPath != "" && indexedNetworkBootAssigned {
 		// QEMU snapshots the indexed device list into fw_cfg during its
 		// initial reset. Keep the CPUs paused until Start removes the selected
 		// device's runtime index; the snapshot selects it now, while the next
@@ -502,4 +511,12 @@ func configuredAcceleration(machineType string) string {
 		}
 	}
 	return ""
+}
+
+// networkBootIndex keeps protocol choice independent of device priority.
+func networkBootIndex(request StartRequest) int {
+	if len(request.BootOrder) == 2 && request.BootOrder[0] == domain.BootDisk {
+		return 2
+	}
+	return 1
 }
