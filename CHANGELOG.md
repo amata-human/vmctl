@@ -15,6 +15,11 @@ not part of the core compatibility promise.
 
 ### Added
 
+- Device packages can declare I²C targets on BlueField-3 BMC buses 0–15 and
+  handle synchronous transfers, including repeated START reads. Stack planning
+  and direct launches reject unsupported boards, invalid placement, and address
+  conflicts with other targets or onboard peripherals.
+
 - `vm-bmc-virsh tpm-clear-on-reset power-target` stages a clear for the BMC's
   bound virtual TPM. The next cold start re-enables clearing with platform
   authorization, clears owner data, and preserves endorsement identity.

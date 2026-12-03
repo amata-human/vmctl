@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 
 	"github.com/NVIDIA/vmctl/internal/diagnostic"
 )
@@ -49,6 +50,26 @@ func ValidateDescriptor(d Descriptor) error {
 	return nil
 }
 
+// HasI2CTarget reports whether the library needs the QEMU I2C frontend.
+func (d Descriptor) HasI2CTarget() bool {
+	for _, port := range d.Ports {
+		if port.I2C != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// OnlyI2CTargets reports whether this package exclusively targets I2C boards.
+func (d Descriptor) OnlyI2CTargets() bool {
+	for _, port := range d.Ports {
+		if port.I2C == nil {
+			return false
+		}
+	}
+	return len(d.Ports) > 0
+}
+
 // HasUSBEndpoint reports whether any port supports the native USB endpoint ABI.
 func (d Descriptor) HasUSBEndpoint() bool {
 	for _, port := range d.Ports {
@@ -75,8 +96,21 @@ func (d Descriptor) ValidateParameters(parameters map[string]string) error {
 	return nil
 }
 
-// ValidatePort checks PCI, USB, and daemon-owned chip declarations.
+// ValidatePort checks PCI, USB, I2C, and daemon-owned chip declarations.
 func ValidatePort(p PCIInterface) error {
+	if target := p.I2C; target != nil {
+		if target.Bus > 15 {
+			return &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "I2C target bus is invalid", Fields: []diagnostic.Field{{Label: "bus", Value: strconv.Itoa(int(target.Bus))}, {Label: "supported buses", Value: "0–15"}}}
+		}
+		if target.Address < 0x08 || target.Address > 0x77 {
+			return invalid("I2C target requires a 7-bit address between 0x08 and 0x77")
+		}
+		p.I2C = nil
+		if !reflect.DeepEqual(p, PCIInterface{}) {
+			return invalid("I2C target cannot declare other port features")
+		}
+		return nil
+	}
 	if p.USBParameter != "" && (!p.USBEndpoint || !ValidName(p.USBParameter)) {
 		return invalid("invalid USB transport selector")
 	}

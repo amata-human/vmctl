@@ -301,3 +301,9 @@ bytes or its library digest.
 Devices may declare `filesystem: true` in their device descriptor to obtain the
 [vmd filesystem capability](device-filesystem.md). This declaration is shared
 across all platform variants and does not change the stack YAML schema.
+
+Packages with an I²C target port require the `+i2c-v1` native frontend capability.
+The SDK exports the synchronous transaction callback in addition to the
+existing ABI 2 open, reset, and close symbols. Older ABI 2 descriptors omit
+the optional `i2c` property and retain their original frontend requirements.
+See [device setup and attachment](device-interfaces.md#i²c-targets).

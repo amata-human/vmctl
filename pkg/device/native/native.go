@@ -149,7 +149,11 @@ func (d *definition) openRuntimeEventsMode(port string, peers device.Peers, expe
 	if expected == nil {
 		return nil, setupError("native device setup requires its expected interface")
 	}
-	if err := device.ValidatePCIInterface(*expected); err != nil {
+	validate := device.ValidatePCIInterface
+	if expected.I2C != nil {
+		validate = device.ValidatePort
+	}
+	if err := validate(*expected); err != nil {
 		return nil, err
 	}
 	m, err := configureEvents(port, peers, d.setup, dma, vmd, notifier, parameters...)

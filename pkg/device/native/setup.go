@@ -24,6 +24,7 @@ type SetupFunc func(*Setup) error
 // Attach freezes registration and returns immediately. QEMU subsequently owns
 // callback dispatch; setup and handlers must never block its execution thread.
 type Setup struct {
+	i2c              device.I2CHandler
 	checkpointer     device.Checkpointer
 	parameters       map[string]string
 	layout           device.PCIInterface
@@ -231,6 +232,19 @@ func (s *Setup) MSIXWords(vectors uint32, pending func(uint32) uint64) error {
 	return nil
 }
 
+// I2CTarget declares package-owned placement and registers a byte-level handler.
+func (s *Setup) I2CTarget(bus, address uint8, handler device.I2CHandler) error {
+	if err := s.mutable(); err != nil {
+		return err
+	}
+	if handler == nil || s.layout.I2C != nil {
+		return setupError("I2C target requires one handler per port")
+	}
+	s.layout.I2C = &device.I2CTarget{Bus: bus, Address: address}
+	s.i2c = handler
+	return nil
+}
+
 // USBEndpoint declares a USB-only port implementing USB endpoint ABI 1.
 func (s *Setup) USBEndpoint() error {
 	if err := s.mutable(); err != nil {
@@ -348,7 +362,7 @@ func (s *Setup) Attach() error {
 	if err := device.ValidatePort(s.layout); err != nil {
 		return err
 	}
-	if s.reset == nil && !s.layout.Chip && !s.layout.UsesUSB(nil) {
+	if s.reset == nil && s.layout.I2C == nil && !s.layout.Chip && !s.layout.UsesUSB(nil) {
 		return setupError("device setup requires exactly one reset handler")
 	}
 	s.sealed, s.attached = true, true

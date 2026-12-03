@@ -98,7 +98,10 @@ $defs:
           any required replacement must be explicit in the plan.
         $ref: 'devices.yaml#/$defs/device'
       port:
-        description: Required package-defined PCI or chip attachment endpoint; validate its type and exclusive ownership.
+        description: >-
+          Selects a named port declared by the device package (PCI, USB, I²C target, or chip).
+          For I²C the package declares the bus and 7-bit target address; validate that the
+          board exposes the bus and that the address is free. An I²C binding cannot set pci_address.
         $ref: 'shared.yaml#/$defs/packagePortName'
       pci_address:
         description: >-

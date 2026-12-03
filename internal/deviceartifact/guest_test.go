@@ -4,8 +4,10 @@
 package deviceartifact_test
 
 import (
-	"github.com/NVIDIA/vmctl/internal/deviceartifact"
 	"testing"
+
+	"github.com/NVIDIA/vmctl/internal/deviceartifact"
+	"github.com/NVIDIA/vmctl/pkg/device"
 )
 
 func TestDeviceGuestPlatforms(t *testing.T) {
@@ -55,5 +57,38 @@ func TestDevicePackageChecksDeclaredGuest(t *testing.T) {
 	}
 	if err := deviceartifact.CheckGuest(m, "aarch64", "q35"); err == nil {
 		t.Fatal("crossed architecture and machine accepted")
+	}
+}
+
+func TestI2COnlyGuestPlatforms(t *testing.T) {
+	for _, tc := range []struct {
+		name                    string
+		architectures, machines []string
+		valid                   bool
+	}{
+		{"BMC", []string{"aarch64"}, []string{"ast2600-evb"}, true},
+		{"generic ARM", []string{"aarch64"}, []string{"virt"}, false},
+		{"x86", []string{"x86_64"}, []string{"q35"}, false},
+		{"extra architecture", []string{"aarch64", "x86_64"}, []string{"ast2600-evb"}, false},
+		{"extra machine", []string{"aarch64"}, []string{"ast2600-evb", "virt"}, false},
+		{"missing platform", nil, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := fixture(t).Metadata
+			m.Device.Ports = map[string]device.PCIInterface{"target": {I2C: &device.I2CTarget{Bus: 2, Address: 0x50}}}
+			m.Runtime.Frontend = deviceartifact.NativeFrontend(m.Device)
+			m.GuestArchitectures, m.GuestMachines = tc.architectures, tc.machines
+			err := m.Validate()
+			if tc.valid {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			want := "I2C-only device packages require the aarch64 ast2600-evb guest platform"
+			if err == nil || err.Error() != want {
+				t.Fatalf("error = %v; want %s", err, want)
+			}
+		})
 	}
 }

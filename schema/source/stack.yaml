@@ -364,8 +364,14 @@ examples:
     x-metadata: {_owner: _lab_team, _tags: [demo, frontend]}
 
   - version: "1.0"
+    devices:
+      board-fru:
+        image: registry.example/devices/board-fru:1
+        parameters: {serial: "LAB-001"}
     machines:
       bmc:
+        devices:
+          inventory: {source: board-fru, port: eeprom}
         board:
           type: bluefield3-bmc
           options:

@@ -44,10 +44,14 @@ type Platform struct {
 
 // NativeFrontend describes the QEMU features required by a package release.
 func NativeFrontend(d device.Descriptor) string {
+	frontend := "vmctl-pci-v2"
 	if d.HasUSBEndpoint() {
-		return "vmctl-pci-v2+usb-v1"
+		frontend += "+usb-v1"
 	}
-	return "vmctl-pci-v2"
+	if d.HasI2CTarget() {
+		frontend += "+i2c-v1"
+	}
+	return frontend
 }
 
 type Runtime struct {
@@ -142,10 +146,14 @@ func (m Metadata) Validate() error {
 		return Invalid("device package requires a minimum glibc version", nil)
 	}
 	machines := slices.Clone(m.GuestMachines)
-	if i := slices.Index(machines, "ast2600-evb"); i >= 0 && m.Device.HasUSBEndpoint() && slices.Contains(m.GuestArchitectures, "aarch64") {
+	if i := slices.Index(machines, "ast2600-evb"); i >= 0 && (m.Device.HasUSBEndpoint() || m.Device.HasI2CTarget()) && slices.Contains(m.GuestArchitectures, "aarch64") {
 		machines = slices.Delete(machines, i, i+1)
 	}
-	if !validGuestPlatforms(m.GuestArchitectures, machines) {
+	if m.Device.OnlyI2CTargets() {
+		if !slices.Equal(m.GuestArchitectures, []string{"aarch64"}) || !slices.Equal(m.GuestMachines, []string{"ast2600-evb"}) {
+			return Invalid("I2C-only device packages require the aarch64 ast2600-evb guest platform", nil)
+		}
+	} else if !validGuestPlatforms(m.GuestArchitectures, machines) {
 		return Invalid("device package requires x86_64 q35 or aarch64 virt guest platforms without duplicates", nil)
 	}
 	if err := ValidateDescriptor(m.Device); err != nil {
@@ -256,7 +264,7 @@ func CheckHost(m Metadata, os, architecture string) error {
 func CompatibleRelease(a, b Metadata) bool {
 	// Platform-specific libc and library digests may differ across variants.
 	return a.Name == b.Name && a.Version == b.Version && a.Runtime.Frontend == b.Runtime.Frontend && a.Runtime.NativeABI == b.Runtime.NativeABI && slices.Equal(a.Runtime.QEMU, b.Runtime.QEMU) && slices.Equal(a.GuestArchitectures, b.GuestArchitectures) && slices.Equal(a.GuestMachines, b.GuestMachines) && a.Device.ABI == b.Device.ABI && a.Device.Name == b.Device.Name && a.Device.Filesystem == b.Device.Filesystem && maps.EqualFunc(a.Device.Ports, b.Device.Ports, func(a, b device.PCIInterface) bool {
-		return a.USBEndpoint == b.USBEndpoint && a.USBParameter == b.USBParameter && a.Chip == b.Chip && a.PCI == b.PCI && slices.Equal(a.BARs, b.BARs) && a.DMA == b.DMA && a.Events == b.Events && a.NoINTx == b.NoINTx && a.MSIXVectors == b.MSIXVectors && a.DeferredReady == b.DeferredReady && sameSRIOV(a.SRIOV, b.SRIOV) && a.PCIVendorBytes == b.PCIVendorBytes && a.PCIVPDBytes == b.PCIVPDBytes && a.PCIROMBytes == b.PCIROMBytes
+		return sameOptionalValue(a.I2C, b.I2C) && a.USBEndpoint == b.USBEndpoint && a.USBParameter == b.USBParameter && a.Chip == b.Chip && a.PCI == b.PCI && slices.Equal(a.BARs, b.BARs) && a.DMA == b.DMA && a.Events == b.Events && a.NoINTx == b.NoINTx && a.MSIXVectors == b.MSIXVectors && a.DeferredReady == b.DeferredReady && sameOptionalValue(a.SRIOV, b.SRIOV) && a.PCIVendorBytes == b.PCIVendorBytes && a.PCIVPDBytes == b.PCIVPDBytes && a.PCIROMBytes == b.PCIROMBytes
 	})
 }
 
@@ -333,7 +341,7 @@ func Encode(m Metadata) ([]byte, error) {
 	return b, nil
 }
 
-func sameSRIOV(a, b *device.SRIOV) bool {
+func sameOptionalValue[T comparable](a, b *T) bool {
 	if a == nil || b == nil {
 		return a == b
 	}

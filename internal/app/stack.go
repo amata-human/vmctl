@@ -474,10 +474,16 @@ func (s stackApplication) prepareUp(ctx context.Context, request StackUpRequest)
 			Spec: spec, Image: image, Accelerator: accelerator, WaitReady: vm.WaitReady, ReadyTimeout: vm.ReadyTimeout,
 		}
 		resolvedMachine := plan.request.Machines[name]
+		i2cBindings := domain.I2CBindings{}
 		for _, binding := range vmstack.SortedKeys(vm.Devices) {
 			configured := vm.Devices[binding]
 			d := devices[configured.Source]
 			layout := d.Descriptor.Ports[configured.Port]
+			if layout.I2C != nil {
+				if err := i2cBindings.Claim(spec.BoardType, binding, configured.PCIAddress, *layout.I2C); err != nil {
+					return plan, err
+				}
+			}
 			if layout.UsesUSB(d.Parameters) {
 				fields := []diagnostic.Field{{Label: "VM", Value: name}, {Label: "board", Value: spec.MachineType}, {Label: "attachment", Value: binding}, {Label: "port", Value: configured.Port}}
 				if spec.BoardType != domain.BlueFieldBMCBoard && !domain.SupportsNativePCI(spec.Arch, spec.MachineType) {
@@ -496,7 +502,7 @@ func (s stackApplication) prepareUp(ctx context.Context, request StackUpRequest)
 					Hint:   "omit pci_address from the power-only attachment"}
 			}
 			if !d.Descriptor.Ports[configured.Port].Chip {
-				if !layout.UsesUSB(d.Parameters) && !domain.SupportsNativePCI(spec.Arch, spec.MachineType) {
+				if layout.I2C == nil && !layout.UsesUSB(d.Parameters) && !domain.SupportsNativePCI(spec.Arch, spec.MachineType) {
 					board := spec.BoardType
 					if board == "" {
 						board = domain.MachineTypeFamily(spec.MachineType)

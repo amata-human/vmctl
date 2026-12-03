@@ -10,10 +10,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NVIDIA/vmctl/internal/clients/deviceregistry"
 	"github.com/NVIDIA/vmctl/internal/deviceartifact"
 	"github.com/NVIDIA/vmctl/internal/deviceartifact/devicetest"
+	"github.com/NVIDIA/vmctl/internal/devicecore/transport"
+	"github.com/NVIDIA/vmctl/internal/diagnostic"
 	"github.com/NVIDIA/vmctl/internal/domain"
 	vmstack "github.com/NVIDIA/vmctl/internal/stack"
 	"github.com/NVIDIA/vmctl/internal/state"
@@ -333,6 +336,146 @@ func TestPackagedChipBindingsDoNotUsePCICapacity(t *testing.T) {
 				}
 			} else if err != nil || len(plan.request.Machines["node"].Devices) != 14 {
 				t.Fatalf("chip bindings: %v", err)
+			}
+		})
+	}
+}
+
+func TestStackI2CBindingValidation(t *testing.T) {
+	b, err := devicetest.Bundle("amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Metadata.Device.Ports = map[string]device.PCIInterface{
+		"left":  {I2C: &device.I2CTarget{Bus: 2, Address: 0x50}},
+		"right": {I2C: &device.I2CTarget{Bus: 3, Address: 0x50}},
+	}
+	b.Metadata.Runtime.Frontend = deviceartifact.NativeFrontend(b.Metadata.Device)
+	b.Metadata.GuestArchitectures = []string{"aarch64"}
+	b.Metadata.GuestMachines = []string{"ast2600-evb"}
+	b.Config, err = deviceartifact.Encode(b.Metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	defer server.Close()
+	ref, err := name.NewTag(server.Listener.Addr().String()+"/i2c:1.0.0", name.Insecure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := deviceregistry.Client{}
+	if _, err := client.Push(t.Context(), ref, []deviceartifact.Bundle{b}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	// Publish a separate fixture for the board-reserved address so the ordinary
+	// package has exactly two ports and exercises pairwise peer provisioning.
+	onboard := b
+	onboard.Metadata.Device.Ports = map[string]device.PCIInterface{"left": {I2C: &device.I2CTarget{Bus: 7, Address: 0x50}}}
+	onboard.Config, err = deviceartifact.Encode(onboard.Metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	onboardRef := ref.Context().Tag("onboard")
+	if _, err := client.Push(t.Context(), onboardRef, []deviceartifact.Bundle{onboard}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, board, port, pci, secondPort, summary string }{
+		{name: "two targets", board: domain.BlueFieldBMCBoard, port: "left", secondPort: "right"},
+		{name: "unsupported board", port: "left", summary: "board cannot attach the requested I2C target"},
+		{name: "PCI address", board: domain.BlueFieldBMCBoard, port: "left", pci: "0000:03:00.0", summary: "I2C attachment cannot have a PCI address"},
+		{name: "onboard address", board: domain.BlueFieldBMCBoard, port: "left", summary: "I2C target address is already in use"},
+		{name: "duplicate", board: domain.BlueFieldBMCBoard, port: "left", secondPort: "left", summary: "I2C target address is already in use"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runtime, err := NewRuntimeFactory(RuntimeDependencies{HostArchitecture: "amd64"})(t.Context(), Scope{StateDir: t.TempDir()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := runtime.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			runtime.DevicePackages.Registry, runtime.DevicePackages.Platform = client, b.Metadata.Platform
+			if err := runtime.Devices.Store.AddImage(t.Context(), domain.Image{ID: "base-id", Tag: "base", Hash: "sha256:base", Current: true, Arch: "aarch64", VirtualSizeBytes: 128 << 20, CPUs: 1, MemoryMiB: 512}); err != nil {
+				t.Fatal(err)
+			}
+			image := ref.Name()
+			if tc.name == "onboard address" {
+				image = onboardRef.Name()
+			}
+			config := vmstack.Config{Version: vmstack.FormatVersionV5, Name: "lab", Devices: map[string]vmstack.DeviceConfig{"target": {Image: image}}, VMs: map[string]vmstack.VMConfig{}}
+			vm := vmstack.VMConfig{Image: "base", Arch: "aarch64", Devices: map[string]vmstack.VMDeviceConfig{"inventory": {Source: "target", Port: tc.port, PCIAddress: tc.pci}}}
+			if tc.board != "" {
+				vm.Board = &vmstack.BoardConfig{Type: tc.board}
+				vm.Firmware = "/lab/boot.mtd"
+			}
+			if tc.secondPort != "" {
+				source := "target"
+				if tc.secondPort == tc.port {
+					source = "second"
+					config.Devices[source] = vmstack.DeviceConfig{Image: image}
+				}
+				vm.Devices["second"] = vmstack.VMDeviceConfig{Source: source, Port: tc.secondPort}
+			}
+			config.VMs["node"] = vm
+			if err := config.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			plan, err := runtime.Stacks.PrepareUp(t.Context(), StackUpRequest{Config: config})
+			if tc.summary != "" {
+				d := diagnostic.Primary(err)
+				if d == nil || d.Summary != tc.summary {
+					t.Fatalf("error = %v; want %s", err, tc.summary)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			bindings := plan.request.Machines["node"].Devices
+			if len(bindings) != 2 || bindings[0].Descriptor.Ports[bindings[0].Port].I2C.Bus != 2 || bindings[1].Descriptor.Ports[bindings[1].Port].I2C.Bus != 3 {
+				t.Fatalf("unexpected I2C bindings: count=%d", len(bindings))
+			}
+			if bindings[0].DeviceID != bindings[1].DeviceID {
+				t.Fatal("two ports did not share their package instance")
+			}
+			if bindings[0].Policy.PeerID != bindings[1].Policy.BindingID || bindings[1].Policy.PeerID != bindings[0].Policy.BindingID {
+				t.Fatal("I2C pair does not authorize its opposite port")
+			}
+			var links []*transport.Link
+			for _, binding := range bindings {
+				link, err := transport.Open(binding.Policy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				links = append(links, link)
+				t.Cleanup(func() {
+					if err := link.Close(); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			wait := func(description string, condition func() bool) {
+				t.Helper()
+				deadline := time.Now().Add(6 * time.Second)
+				for time.Now().Before(deadline) {
+					if condition() {
+						return
+					}
+					time.Sleep(5 * time.Millisecond)
+				}
+				t.Fatal("timed out: " + description)
+			}
+			wait("I2C pair authentication", func() bool { return links[0].Connected() && links[1].Connected() })
+			if links[0].TrySend([]byte("register update")) != device.SendQueued {
+				t.Fatal("I2C peer message was rejected")
+			}
+			wait("I2C peer message", func() bool { return links[1].Pending() > 0 })
+			payload, ok := links[1].TryReceive()
+			if !ok || string(payload) != "register update" {
+				t.Fatal("I2C peer message was not delivered")
 			}
 		})
 	}

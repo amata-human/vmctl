@@ -38,6 +38,11 @@ func blueFieldBMCCommand(r StartRequest, rt Runtime) (string, []string, error) {
 		"-drive", "if=mtd,format=raw,snapshot=on,file=" + escape(r.Firmware),
 		"-drive", "if=none,id=bmc-rw,format=qcow2,file=" + escape(r.DiskPath), "-device", "mx66l1g45g,bus=ssi.2,drive=bmc-rw"}
 	for i, d := range r.Devices {
+		if target := d.Interface.I2C; target != nil {
+			config := filepath.Join(filepath.Dir(rt.PIDFile), nativeConfigName(i))
+			a = append(a, "-device", fmt.Sprintf("vmctl-i2c-target,bus=aspeed.i2c.bus.%d,address=%d,library=%s,config=%s", target.Bus, target.Address, escape(d.Library), escape(config)))
+			continue
+		}
 		if !d.Interface.UsesUSB(d.Parameters) || d.PCIAddress != "" {
 			return "", nil, fmt.Errorf("board %s binding %s port %s requires unsupported PCI attachment", r.BoardType, d.ID, d.Configuration.Port)
 		}

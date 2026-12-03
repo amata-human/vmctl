@@ -10,6 +10,7 @@
 #include "qemu/osdep.h"
 #include "qemu/host-utils.h"
 #include "hw/pci/pci.h"
+#include "hw/i2c/i2c.h"
 #include "hw/pci/pci_device.h"
 #include "hw/pci/pcie.h"
 #include "hw/pci/msix.h"
@@ -1518,10 +1519,208 @@ static const TypeInfo vmctl_usb_info = {
     .class_init = vmctl_usb_class_init,
 };
 
+
+/* Native ABI 2 with synchronous I2C target callbacks. The device package
+ * owns the register protocol and its per-attachment state. */
+#define TYPE_VMCTL_I2C "vmctl-i2c-target"
+OBJECT_DECLARE_SIMPLE_TYPE(VMCTLI2C, VMCTL_I2C)
+
+struct VMCTLI2C {
+    I2CSlave parent_obj;
+    char *library, *config;
+    uint64_t handle;
+    uint32_t (*transfer)(uint64_t, uint32_t, uint8_t);
+    uint32_t (*reply)(uint64_t, uint8_t *, uint8_t *, uint32_t);
+    I2CBus *bus;
+    QEMUBH *reply_bh;
+    uint8_t dest, data[255];
+    unsigned len, pos;
+    bool started;
+    void (*close)(uint64_t);
+    void (*reset)(uint64_t);
+};
+
+enum {
+    VMCTL_I2C_START_WRITE, VMCTL_I2C_START_READ, VMCTL_I2C_WRITE,
+    VMCTL_I2C_READ, VMCTL_I2C_NACK, VMCTL_I2C_STOP,
+};
+
+/* The ASPEED target ACKs the address and each byte asynchronously. */
+static void vmctl_i2c_send_reply(void *opaque)
+{
+    VMCTLI2C *s = opaque;
+    if (!s->started) {
+        if (!i2c_start_send_async(s->bus, s->dest)) {
+            s->started = true;
+            return;
+        }
+    } else {
+        if (s->pos < s->len && !i2c_send_async(s->bus, s->data[s->pos++])) {
+            return;
+        }
+        i2c_end_transfer(s->bus);
+    }
+    s->started = false;
+    s->len = 0;
+    i2c_bus_release(s->bus);
+}
+
+static void vmctl_i2c_cancel_reply(VMCTLI2C *s)
+{
+    I2CPendingMaster *node;
+    if (!s->len) {
+        return;
+    }
+    QSIMPLEQ_FOREACH(node, &s->bus->pending_masters, entry) {
+        if (node->bh == s->reply_bh) {
+            QSIMPLEQ_REMOVE(&s->bus->pending_masters, node, I2CPendingMaster, entry);
+            g_free(node);
+            break;
+        }
+    }
+    if (s->bus->bh == s->reply_bh) {
+        if (s->started) {
+            i2c_end_transfer(s->bus);
+        }
+        i2c_bus_release(s->bus);
+    }
+    qemu_bh_cancel(s->reply_bh);
+    s->started = false;
+    s->len = 0;
+}
+
+static int vmctl_i2c_event(I2CSlave *dev, enum i2c_event event)
+{
+    VMCTLI2C *s = VMCTL_I2C(dev);
+    switch (event) {
+    case I2C_START_SEND:
+        return s->transfer(s->handle, VMCTL_I2C_START_WRITE, 0);
+    case I2C_START_RECV:
+        return s->transfer(s->handle, VMCTL_I2C_START_READ, 0);
+    case I2C_NACK:
+        return s->transfer(s->handle, VMCTL_I2C_NACK, 0);
+    case I2C_FINISH:
+        s->transfer(s->handle, VMCTL_I2C_STOP, 0);
+        if (s->reply && !s->len) {
+            unsigned len = s->reply(s->handle, &s->dest, s->data, sizeof(s->data));
+            if (len && len <= sizeof(s->data) && s->dest < 128 &&
+                s->dest != dev->address && s->dest != 0) {
+                s->len = len;
+                s->pos = 0;
+                i2c_bus_master(s->bus, s->reply_bh);
+            }
+        }
+        return 0;
+    default:
+        return 1;
+    }
+}
+
+static int vmctl_i2c_send(I2CSlave *dev, uint8_t value)
+{
+    VMCTLI2C *s = VMCTL_I2C(dev);
+    return s->transfer(s->handle, VMCTL_I2C_WRITE, value);
+}
+
+static uint8_t vmctl_i2c_recv(I2CSlave *dev)
+{
+    VMCTLI2C *s = VMCTL_I2C(dev);
+    return s->transfer(s->handle, VMCTL_I2C_READ, 0);
+}
+
+static void vmctl_i2c_realize(DeviceState *dev, Error **errp)
+{
+    VMCTLI2C *s = VMCTL_I2C(dev);
+    uint64_t (*open_device)(char *, char *, uint32_t);
+    char message[1024] = { 0 };
+    if (!s->library || !s->config) {
+        error_setg(errp, "vmctl-i2c-target requires library and config");
+        return;
+    }
+    GModule *module = g_module_open(s->library, G_MODULE_BIND_LOCAL);
+    if (!module) {
+        error_setg(errp, "load I2C target library: %s", g_module_error());
+        return;
+    }
+    if (!g_module_symbol(module, "VMDeviceOpen", (gpointer *)&open_device) ||
+        !g_module_symbol(module, "VMDeviceI2CTransfer1", (gpointer *)&s->transfer) ||
+        !g_module_symbol(module, "VMDeviceReset", (gpointer *)&s->reset) ||
+        !g_module_symbol(module, "VMDeviceClose", (gpointer *)&s->close)) {
+        error_setg(errp, "device library lacks native I2C target ABI: %s", g_module_error());
+        g_module_close(module);
+        return;
+    }
+    g_module_symbol(module, "VMDeviceI2CReply1", (gpointer *)&s->reply);
+    g_module_make_resident(module);
+    g_module_close(module);
+    s->handle = open_device(s->config, message, sizeof(message));
+    if (!s->handle) {
+        error_setg(errp, "open I2C target: %.*s", (int)sizeof(message), message);
+    } else if (s->reply) {
+        s->bus = I2C_BUS(qdev_get_parent_bus(dev));
+        s->reply_bh = qemu_bh_new(vmctl_i2c_send_reply, s);
+    }
+}
+
+static void vmctl_i2c_unrealize(DeviceState *dev)
+{
+    VMCTLI2C *s = VMCTL_I2C(dev);
+    if (s->handle) {
+        vmctl_i2c_cancel_reply(s);
+        if (s->reply_bh) {
+            qemu_bh_delete(s->reply_bh);
+        }
+        s->close(s->handle);
+        s->handle = 0;
+    }
+}
+
+static void vmctl_i2c_reset(DeviceState *dev)
+{
+    VMCTLI2C *s = VMCTL_I2C(dev);
+    if (s->handle) {
+        vmctl_i2c_cancel_reply(s);
+        s->reset(s->handle);
+    }
+}
+
+static const Property vmctl_i2c_props[] = {
+    DEFINE_PROP_STRING("library", VMCTLI2C, library),
+    DEFINE_PROP_STRING("config", VMCTLI2C, config),
+};
+
+static const VMStateDescription vmctl_i2c_vmstate = {
+    .name = TYPE_VMCTL_I2C,
+    .unmigratable = true,
+};
+
+static void vmctl_i2c_class_init(ObjectClass *klass, const void *data)
+{
+    DeviceClass *dc = DEVICE_CLASS(klass);
+    I2CSlaveClass *ic = I2C_SLAVE_CLASS(klass);
+    dc->realize = vmctl_i2c_realize;
+    dc->unrealize = vmctl_i2c_unrealize;
+    dc->vmsd = &vmctl_i2c_vmstate;
+    dc->hotpluggable = false;
+    device_class_set_legacy_reset(dc, vmctl_i2c_reset);
+    device_class_set_props(dc, vmctl_i2c_props);
+    ic->send = vmctl_i2c_send;
+    ic->recv = vmctl_i2c_recv;
+    ic->event = vmctl_i2c_event;
+}
+
+static const TypeInfo vmctl_i2c_info = {
+    .name = TYPE_VMCTL_I2C,
+    .parent = TYPE_I2C_SLAVE,
+    .instance_size = sizeof(VMCTLI2C),
+    .class_init = vmctl_i2c_class_init,
+};
+
 static void vmctl_register(void)
 {
     type_register_static(&vmctl_info);
     type_register_static(&vmctl_vf_info);
     type_register_static(&vmctl_usb_info);
+    type_register_static(&vmctl_i2c_info);
 }
 type_init(vmctl_register)

@@ -154,6 +154,29 @@ func TestReleaseRequiresMatchingPortInterfaces(t *testing.T) {
 	}
 }
 
+func TestReleaseRequiresMatchingI2CTargets(t *testing.T) {
+	a, b := fixture(t).Metadata, fixture(t).Metadata
+	b.Platform.Architecture, b.Platform.Variant = "arm64", "v8"
+	a.Device.Ports["left"] = device.PCIInterface{I2C: &device.I2CTarget{Bus: 2, Address: 0x50}}
+	for _, tc := range []struct {
+		name       string
+		target     *device.I2CTarget
+		compatible bool
+	}{
+		{"same placement", &device.I2CTarget{Bus: 2, Address: 0x50}, true},
+		{"different bus", &device.I2CTarget{Bus: 3, Address: 0x50}, false},
+		{"different address", &device.I2CTarget{Bus: 2, Address: 0x51}, false},
+		{"missing target", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b.Device.Ports["left"] = device.PCIInterface{I2C: tc.target}
+			if got := deviceartifact.CompatibleRelease(a, b); got != tc.compatible {
+				t.Fatalf("CompatibleRelease = %v, want %v", got, tc.compatible)
+			}
+		})
+	}
+}
+
 func TestMetadataRejectsUnknownPCIFields(t *testing.T) {
 	b := fixture(t)
 	var raw map[string]any

@@ -110,18 +110,26 @@ func (s *Service) Build(ctx context.Context, request BuildRequest) (_ devicearti
 	if err != nil {
 		return deviceartifact.Entry{}, err
 	}
-	if descriptor.HasUSBEndpoint() && !hasUSBEndpoint(library) {
+	if descriptor.HasUSBEndpoint() && !hasEndpointSymbols(library, "VMDeviceOpenUSB1", "VMDeviceCloseUSB1") {
 		return deviceartifact.Entry{}, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "device declares a USB endpoint but its library lacks USB endpoint ABI 1"}
 	}
+	if descriptor.HasI2CTarget() && !hasEndpointSymbols(library, "VMDeviceI2CTransfer1", "VMDeviceOpen", "VMDeviceClose", "VMDeviceReset") {
+		return deviceartifact.Entry{}, &diagnostic.Error{Code: diagnostic.CodeInvalidInput, Summary: "device declares an I2C target but its library lacks I2C target ABI 1"}
+	}
+	architectures := []string{"x86_64", "aarch64"}
 	machines := []string{"q35", "virt"}
-	if descriptor.HasUSBEndpoint() {
+	if descriptor.HasUSBEndpoint() || descriptor.HasI2CTarget() {
 		machines = append(machines, "ast2600-evb")
+	}
+	if descriptor.OnlyI2CTargets() {
+		architectures = []string{"aarch64"}
+		machines = []string{"ast2600-evb"}
 	}
 	b, err := deviceregistry.Encode(deviceartifact.Bundle{Library: library, Metadata: deviceartifact.Metadata{
 		Schema: deviceartifact.Schema, Name: descriptor.Name, Version: version, Platform: s.Platform,
 		Runtime:            deviceartifact.Runtime{NativeABI: 2, Frontend: deviceartifact.NativeFrontend(descriptor), QEMU: []string{native.QEMUVersion}},
 		Libc:               deviceartifact.Libc{Name: "glibc", MinimumVersion: libc},
-		GuestArchitectures: []string{"x86_64", "aarch64"}, GuestMachines: machines,
+		GuestArchitectures: architectures, GuestMachines: machines,
 		Device:  descriptor,
 		Library: deviceartifact.Library{Digest: deviceartifact.Digest(library), Size: int64(len(library))},
 	}}, s.Compression)
@@ -365,7 +373,7 @@ func (s *Service) deviceSDK(ctx context.Context) (_ string, _ string, returnErr 
 	return destination, sdk.Hash, syncDir(parent)
 }
 
-func hasUSBEndpoint(library []byte) bool {
+func hasEndpointSymbols(library []byte, required ...string) bool {
 	f, err := elf.NewFile(bytes.NewReader(library))
 	if err != nil {
 		return false
@@ -374,17 +382,14 @@ func hasUSBEndpoint(library []byte) bool {
 	if err != nil {
 		return false
 	}
-	var open, close bool
+	missing := make(map[string]bool, len(required))
+	for _, name := range required {
+		missing[name] = true
+	}
 	for _, symbol := range symbols {
-		if symbol.Section == elf.SHN_UNDEF || elf.ST_TYPE(symbol.Info) != elf.STT_FUNC {
-			continue
-		}
-		switch symbol.Name {
-		case "VMDeviceOpenUSB1":
-			open = true
-		case "VMDeviceCloseUSB1":
-			close = true
+		if symbol.Section != elf.SHN_UNDEF && elf.ST_TYPE(symbol.Info) == elf.STT_FUNC {
+			delete(missing, symbol.Name)
 		}
 	}
-	return open && close
+	return len(missing) == 0
 }

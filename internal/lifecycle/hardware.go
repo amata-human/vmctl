@@ -106,7 +106,7 @@ func ValidateStackHardware(machine domain.Machine, desired StackMachineHardware)
 			usbPorts++
 			continue
 		}
-		if port.Chip {
+		if port.Chip || port.I2C != nil {
 			continue
 		}
 		vfs := 0
