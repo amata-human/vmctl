@@ -7,12 +7,13 @@ import (
 	"fmt"
 
 	"github.com/NVIDIA/vmctl/internal/imageartifact"
+	"github.com/NVIDIA/vmctl/internal/registrychunk"
 )
 
 const (
-	registryChunkPayloadSize     int64 = 4 << 30
-	maximumReconstructedDiskSize int64 = 16 << 40
-	maximumPhysicalBlobCount           = 4096
+	registryChunkPayloadSize     int64 = registrychunk.PayloadSize
+	maximumReconstructedDiskSize int64 = registrychunk.MaximumSize
+	maximumPhysicalBlobCount           = registrychunk.MaximumBlobs
 )
 
 type chunkPolicy struct {
@@ -58,31 +59,7 @@ func productionChunkPolicy() chunkPolicy {
 }
 
 func planLayerChunks(diskSize int64, policy chunkPolicy) ([]int64, error) {
-	if diskSize < 0 || diskSize > maximumReconstructedDiskSize {
-		return nil, fmt.Errorf("image layer disk size is outside the supported range")
-	}
-	if policy.payloadSize <= 0 || policy.payloadSize > registryChunkPayloadSize || policy.maximumBlobs <= 0 || policy.maximumBlobs > maximumPhysicalBlobCount {
-		return nil, fmt.Errorf("registry chunk policy is outside the supported range")
-	}
-	if diskSize <= policy.payloadSize {
-		return []int64{diskSize}, nil
-	}
-	count := diskSize / policy.payloadSize
-	remainder := diskSize % policy.payloadSize
-	if remainder != 0 {
-		count++
-	}
-	if count > int64(policy.maximumBlobs) {
-		return nil, fmt.Errorf("registry image requires too many physical blobs")
-	}
-	sizes := make([]int64, int(count))
-	for index := range sizes {
-		sizes[index] = policy.payloadSize
-	}
-	if remainder != 0 {
-		sizes[len(sizes)-1] = remainder
-	}
-	return sizes, nil
+	return registrychunk.Plan(diskSize, policy.payloadSize, policy.maximumBlobs)
 }
 
 func normalizeV2(manifest registryManifestV2) (normalizedRegistryManifest, error) {

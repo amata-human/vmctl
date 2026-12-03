@@ -11,14 +11,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/NVIDIA/vmctl/internal/compress"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 
+	"github.com/NVIDIA/vmctl/internal/compress"
 	"github.com/NVIDIA/vmctl/internal/diagnostic"
+	"github.com/NVIDIA/vmctl/internal/registrychunk"
 	"github.com/NVIDIA/vmctl/internal/stackbundle"
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -124,7 +125,8 @@ func chunks(b stackbundle.Bundle) ([]stackbundle.File, error) {
 
 type checkpointImage struct {
 	v1.Image
-	config []byte
+	config   []byte
+	artifact string
 }
 
 func (i checkpointImage) RawConfigFile() ([]byte, error) { return i.config, nil }
@@ -141,6 +143,10 @@ func (i checkpointImage) Manifest() (*v1.Manifest, error) {
 	m = m.DeepCopy()
 	m.Config = v1.Descriptor{MediaType: configType, Digest: digest(i.config), Size: int64(len(i.config))}
 	m.ArtifactType = artifactType
+	if i.artifact != "" {
+		m.ArtifactType = i.artifact
+		m.Config.MediaType = types.MediaType(i.artifact + "+json")
+	}
 	return m, nil
 }
 func (i checkpointImage) RawManifest() ([]byte, error) {
@@ -160,6 +166,8 @@ func (i checkpointImage) Size() (int64, error) {
 }
 
 type fileLayer struct {
+	offset     int64
+	section    bool
 	raw        bool
 	path       string
 	hash, diff v1.Hash
@@ -175,7 +183,16 @@ func (l fileLayer) MediaType() (types.MediaType, error) {
 	}
 	return layerType, nil
 }
-func (l fileLayer) Compressed() (io.ReadCloser, error) { return os.Open(l.path) }
+func (l fileLayer) Compressed() (io.ReadCloser, error) {
+	f, err := os.Open(l.path)
+	if err != nil {
+		return nil, err
+	}
+	if l.section {
+		return &sectionReadCloser{Reader: io.NewSectionReader(f, l.offset, l.size), Closer: f}, nil
+	}
+	return f, nil
+}
 func (l fileLayer) Uncompressed() (io.ReadCloser, error) {
 	if l.raw {
 		return l.Compressed()
@@ -254,7 +271,11 @@ func compressChunk(ctx context.Context, root *os.Root, chunk stackbundle.File, p
 
 // Push validates and compresses chunks to private temporary files. Uploads do
 // not buffer RAM or disk snapshots in memory and never freeze a running stack.
-func (c Client) Push(ctx context.Context, ref name.Reference, directory string, replace bool) (_ string, resultErr error) {
+func (c Client) Push(ctx context.Context, ref name.Reference, directory string, replace bool) (string, error) {
+	return c.push(ctx, ref, directory, replace, registrychunk.PayloadSize)
+}
+
+func (c Client) push(ctx context.Context, ref name.Reference, directory string, replace bool, chunkSize int64) (_ string, resultErr error) {
 	defer func() {
 		if resultErr != nil {
 			resultErr = failure("push", ref, resultErr)
@@ -289,11 +310,13 @@ func (c Client) Push(ctx context.Context, ref name.Reference, directory string, 
 	}
 	defer func() { resultErr = errors.Join(resultErr, root.Close()) }()
 	var layers []v1.Layer
+	layout := &chunkTransport{ChunkSize: chunkSize}
+	split := false
 	for index, f := range files {
 		var layer v1.Layer
 		var err error
 		if b.Protection != nil {
-			// Ciphertext is already compressed and authenticated; do not gzip it again.
+			// Ciphertext is already compressed and authenticated; do not recompress it.
 			layer, err = stageProtected(ctx, root, f, filepath.Join(staging, fmt.Sprint(index)))
 		} else {
 			layer, err = compressChunk(ctx, root, f, filepath.Join(staging, fmt.Sprint(index)), c.Compression)
@@ -301,13 +324,36 @@ func (c Client) Push(ctx context.Context, ref name.Reference, directory string, 
 		if err != nil {
 			return "", err
 		}
-		layers = append(layers, layer)
+		encoded, ok := layer.(fileLayer)
+		if !ok {
+			return "", fmt.Errorf("snapshot staging did not produce a file layer")
+		}
+		parts, err := splitLayer(ctx, encoded, chunkSize)
+		if err != nil {
+			return "", err
+		}
+		if len(layers) > registrychunk.MaximumBlobs-len(parts) {
+			return "", fmt.Errorf("stack artifact requires too many physical blobs")
+		}
+		split = split || len(parts) > 1
+		layout.EncodedSizes = append(layout.EncodedSizes, encoded.size)
+		layers = append(layers, parts...)
 	}
 	base, err := mutate.AppendLayers(empty.Image, layers...)
 	if err != nil {
 		return "", err
 	}
 	img := checkpointImage{Image: mutate.MediaType(base, types.OCIManifestSchema1), config: config}
+	if split {
+		img.artifact = chunkedArtifactType
+		img.config, err = json.Marshal(registryConfig{Bundle: b, Transport: layout})
+		if err != nil {
+			return "", err
+		}
+		if len(img.config) > maxConfig {
+			return "", fmt.Errorf("bundle metadata exceeds %d bytes: got %d", maxConfig, len(img.config))
+		}
+	}
 	raw, err := img.RawManifest()
 	if err != nil {
 		return "", err
@@ -414,7 +460,7 @@ func (c Client) Pull(ctx context.Context, ref name.Reference, directory string) 
 	if err != nil {
 		return "", err
 	}
-	if m.ArtifactType != artifactType || m.Config.MediaType != configType || m.Config.Size < 0 || m.Config.Size > maxConfig || len(m.Config.URLs) != 0 {
+	if (m.ArtifactType != artifactType && m.ArtifactType != chunkedArtifactType) || m.Config.MediaType != types.MediaType(m.ArtifactType+"+json") || m.Config.Size < 0 || m.Config.Size > maxConfig || len(m.Config.URLs) != 0 {
 		return "", fmt.Errorf("unsupported stack artifact config")
 	}
 	config, err := img.RawConfigFile()
@@ -424,16 +470,24 @@ func (c Client) Pull(ctx context.Context, ref name.Reference, directory string) 
 	if int64(len(config)) != m.Config.Size || digest(config) != m.Config.Digest {
 		return "", fmt.Errorf("stack artifact config checksum or size does not match")
 	}
-	var b stackbundle.Bundle
-	if err := json.Unmarshal(config, &b); err != nil {
+	var envelope registryConfig
+	if err := json.Unmarshal(config, &envelope); err != nil {
 		return "", fmt.Errorf("invalid stack artifact config: %w", err)
+	}
+	b := envelope.Bundle
+	if (m.ArtifactType == chunkedArtifactType) != (envelope.Transport != nil) {
+		return "", fmt.Errorf("stack artifact transport metadata does not match its version")
 	}
 	files, err := chunks(b)
 	if err != nil {
 		return "", err
 	}
-	if !stackbundle.SupportsVersion(b.Version) || (b.Protection == nil && len(b.Machines) == 0) || len(files) != len(m.Layers) {
+	if !stackbundle.SupportsVersion(b.Version) || (b.Protection == nil && len(b.Machines) == 0) {
 		return "", fmt.Errorf("stack artifact version or chunk count does not match")
+	}
+	counts, err := transportCounts(envelope.Transport, files, m.Layers)
+	if err != nil {
+		return "", err
 	}
 	expectedLayerType := layerType
 	if b.Protection != nil {
@@ -449,16 +503,25 @@ func (c Client) Pull(ctx context.Context, ref name.Reference, directory string) 
 		return "", err
 	}
 	defer func() { resultErr = errors.Join(resultErr, os.RemoveAll(staging)) }()
+	blobIndex := 0
 	for index, f := range files {
-		layer, err := img.LayerByDigest(m.Layers[index].Digest)
+		layer, err := img.LayerByDigest(m.Layers[blobIndex].Digest)
 		if err != nil {
 			return "", err
 		}
+		if envelope.Transport != nil {
+			layer = joinedLayer{Layer: layer, image: img, descriptors: m.Layers[blobIndex : blobIndex+counts[index]]}
+		}
+		blobIndex += counts[index]
 		if err := extract(ctx, layer, f, staging); err != nil {
 			return "", err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(staging, "bundle.json"), config, 0600); err != nil {
+	bundleConfig, err := json.Marshal(b)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(staging, "bundle.json"), bundleConfig, 0600); err != nil {
 		return "", err
 	}
 	if _, err := stackbundle.Read(ctx, staging); err != nil {

@@ -247,9 +247,17 @@ tag requires `--replace`. Pull requires a new destination and never overwrites
 an existing directory. Neither transfer command starts or stops machines;
 the restore prerequisites above still apply.
 
-The OCI artifact stores the bundle manifest as its config and each machine or
-shared-device file as a separate zstd-compressed blob, ordered by bundle path.
-Identical file contents share registry blobs. Transfers stream payloads;
+The OCI artifact stores the bundle manifest as its config. Unprotected machine
+and shared-device files are zstd-compressed in bundle-path order; protected
+snapshots retain their existing encrypted payload. Both paths reuse the image
+registry chunk planner to split encoded data into ordered blobs of at most
+4 GiB. Pull joins these slices before decompression or decryption and verifies
+the complete bundle files. Identical blob contents share registry storage.
+Artifacts requiring multiple slices use the checkpoint-v2 transport format;
+reading them requires an updated client. Existing checkpoint-v1 artifacts,
+including unsliced protected snapshots and legacy gzip files, remain readable.
+
+Transfers stream payloads;
 push temporarily stages compressed chunks on disk (under `TMPDIR`, or the
 system temporary directory), and pull verifies sizes and checksums in a private
 staging directory before publishing the completed bundle. Allow space for
