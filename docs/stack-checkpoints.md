@@ -65,6 +65,12 @@ from the destination package cache. Older snapshots containing embedded device
 libraries must be recaptured; restore and conversion reject them rather than
 loading or republishing embedded code.
 
+Boot firmware packages retain their captured OCI reference and immutable digest.
+Restore resolves that digest through the destination firmware package cache and
+uses its local firmware path before registering machines or loading execution
+state. A moved tag never selects replacement firmware, and the capture host's
+cache path is not used to locate a package on the destination.
+
 Snapshot preflight verifies each distinct immutable base layer once, including
 ancestors shared by different images. Each machine still receives its own
 compatibility checks. Verification is repeated for every new snapshot; results

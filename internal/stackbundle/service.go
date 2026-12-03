@@ -21,6 +21,7 @@ import (
 	"github.com/NVIDIA/vmctl/internal/deviceartifact"
 	"github.com/NVIDIA/vmctl/internal/diagnostic"
 	"github.com/NVIDIA/vmctl/internal/domain"
+	"github.com/NVIDIA/vmctl/internal/firmwareartifact"
 	"github.com/NVIDIA/vmctl/internal/identifier"
 	"github.com/NVIDIA/vmctl/internal/state"
 	"github.com/NVIDIA/vmctl/internal/vmdconfig"
@@ -71,18 +72,19 @@ type capturedBundle struct {
 }
 
 type Service struct {
-	ResolveDevicePackage  func(context.Context, string) (deviceartifact.Entry, error)
-	captured              *capturedBundle
-	MigrationBandwidthMiB int64
-	CaptureWorkers        int
-	Disks                 DiskImages
-	Compression           compress.Settings
-	WithClaims            func(context.Context, []string, func(context.Context) error) error
-	Store                 *state.Store
-	Runtime               Runtime
-	WithFrozen            func(context.Context, []string, func([]domain.Machine) error) error
-	RestoreMachine        func(context.Context, string, string, string) error
-	UnfreezeMachine       func(context.Context, string) (domain.Machine, error)
+	ResolveFirmwarePackage func(context.Context, string, string, string, string) (firmwareartifact.Entry, error)
+	ResolveDevicePackage   func(context.Context, string) (deviceartifact.Entry, error)
+	captured               *capturedBundle
+	MigrationBandwidthMiB  int64
+	CaptureWorkers         int
+	Disks                  DiskImages
+	Compression            compress.Settings
+	WithClaims             func(context.Context, []string, func(context.Context) error) error
+	Store                  *state.Store
+	Runtime                Runtime
+	WithFrozen             func(context.Context, []string, func([]domain.Machine) error) error
+	RestoreMachine         func(context.Context, string, string, string) error
+	UnfreezeMachine        func(context.Context, string) (domain.Machine, error)
 }
 
 func failure(summary string, err error) error {
@@ -527,6 +529,26 @@ func (s Service) restoreDirectory(ctx context.Context, directory string, persist
 			}
 			chunk.Spec = selected
 			chunk.Spec.Runtime = nil
+			b.Machines[name] = chunk
+		}
+		if chunk.Spec.FirmwareImage != "" {
+			if chunk.Spec.FirmwareDigest == "" {
+				return failure("restore requires the captured firmware package digest", fmt.Errorf("machine %s", name))
+			}
+			if s.ResolveFirmwarePackage == nil {
+				return failure("firmware package restore is unavailable", fmt.Errorf("machine %s", name))
+			}
+			entry, err := s.ResolveFirmwarePackage(ctx, chunk.Spec.FirmwareImage, chunk.Spec.FirmwareDigest, chunk.Spec.Arch, chunk.Spec.MachineType)
+			if err != nil {
+				return failure("restore firmware package cannot be resolved", fmt.Errorf("machine %s: %w", name, err))
+			}
+			if entry.Digest != chunk.Spec.FirmwareDigest {
+				return failure("restored firmware package digest does not match its pin", fmt.Errorf("machine %s: expected %s, received %s", name, chunk.Spec.FirmwareDigest, entry.Digest))
+			}
+			if entry.FirmwarePath == "" {
+				return failure("restored firmware package path is empty", fmt.Errorf("machine %s", name))
+			}
+			chunk.Spec.Firmware = entry.FirmwarePath
 			b.Machines[name] = chunk
 		}
 		version, err := s.Runtime.LaunchVersion(ctx, chunk.Spec)
