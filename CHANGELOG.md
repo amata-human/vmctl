@@ -197,6 +197,11 @@ not part of the core compatibility promise.
 
 ### Fixed
 
+- The native AST2600 I²C controller receives IPMB replies in packet-buffer
+  mode with RX DMA disabled, including replies to secondary target addresses.
+  The embedded patch changes the runtime build ID. Hosts rebuild native QEMU
+  on their next `vm host setup --apply --native-devices`.
+
 - `vm stack freeze` and `vm stack snapshot` accept an `--output` directory
   whose parent is a symlink to another directory or file system, and a stack
   deployed from a symlinked manifest. Before, the bundle was published and the

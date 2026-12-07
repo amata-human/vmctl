@@ -26,6 +26,9 @@ class ReleaseBuildTest(unittest.TestCase):
             tools.mkdir()
             for command in ("cat", "cp", "dirname", "mkdir", "realpath"):
                 tools.joinpath(command).symlink_to(shutil.which(command))
+            patch = tools / "patch"
+            patch.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > patch.args\ncat > patch.input\n')
+            patch.chmod(0o755)
             ninja = tools / "ninja"
             ninja.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> ninja.args\n')
             ninja.chmod(0o755)
@@ -33,7 +36,7 @@ class ReleaseBuildTest(unittest.TestCase):
             result = subprocess.run(
                 ["/bin/bash", str(recipe), str(source), str(root / "install")],
                 env=dict(os.environ, PATH=str(tools), VMCTL_QEMU_JOBS="2"),
-                capture_output=True, text=True, check=False,
+                cwd=root, capture_output=True, text=True, check=False,
             )
             if version != "11.1.0":
                 self.assertNotEqual(result.returncode, 0)
@@ -41,6 +44,10 @@ class ReleaseBuildTest(unittest.TestCase):
                 self.assertFalse((source / "build-vmctl").exists())
                 return
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((root / "patch.args").read_text().splitlines(),
+                             ["--batch", "--forward", "--fuzz=0", "-d", str(source), "-p1"])
+            self.assertEqual((root / "patch.input").read_bytes(),
+                             recipe.with_name("ast2600-i2c.patch").read_bytes())
             self.assertEqual((misc / "vmctl-pci.c").read_bytes(),
                              recipe.with_name("vmctl-pci.c").read_bytes())
             self.assertIn("files('vmctl-pci.c')", (misc / "meson.build").read_text())

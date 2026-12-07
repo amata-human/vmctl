@@ -40,7 +40,7 @@ var RuntimePackages = []string{
 	"libusbredirparser1",
 }
 
-var nativeQEMUPackages = []string{"build-essential", "bzip2", "meson", "ninja-build", "pkg-config", "python3-venv", "python3-tomli", "python3-pip", "python3-wheel", "python3-setuptools", "libglib2.0-dev", "libpixman-1-dev", "zlib1g-dev", "libfdt-dev", "libslirp-dev", "libusbredirparser-dev", "curl", "xz-utils"}
+var nativeQEMUPackages = []string{"build-essential", "bzip2", "meson", "ninja-build", "pkg-config", "python3-venv", "python3-tomli", "python3-pip", "python3-wheel", "python3-setuptools", "libglib2.0-dev", "libpixman-1-dev", "zlib1g-dev", "libfdt-dev", "libslirp-dev", "libusbredirparser-dev", "curl", "xz-utils", "patch"}
 
 var BuildPackages = []string{"xorriso", "qemu-user-binfmt", "gcc-aarch64-linux-gnu"}
 

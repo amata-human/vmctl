@@ -1,0 +1,319 @@
+SPDX-License-Identifier: GPL-2.0-or-later
+
+QEMU 11.1.0 AST2600 I2C target receive support and regression test.
+This patch applies to QEMU source and retains its license.
+The receive path covers packet-buffer mode with RX DMA disabled. A parked
+receiver must arm the RX buffer before clearing packet done to acknowledge
+the sender. Raw byte-mode receive and inactive timeout recovery are outside
+the scope of this patch.
+
+--- a/hw/i2c/aspeed_i2c.c
++++ b/hw/i2c/aspeed_i2c.c
+@@ -78,16 +78,15 @@
+     }
+ }
+ 
+-static inline void aspeed_i2c_bus_raise_slave_interrupt(AspeedI2CBus *bus)
++/* Both packet engines drive the same level-sensitive interrupt. */
++static void aspeed_i2c_bus_update_packet_irq(AspeedI2CBus *bus)
+ {
+     AspeedI2CClass *aic = ASPEED_I2C_GET_CLASS(bus->controller);
+-
+-    if (!bus->regs[R_I2CS_INTR_STS]) {
+-        return;
+-    }
+-
+-    bus->controller->intr_status |= 1 << bus->id;
+-    qemu_irq_raise(aic->bus_get_irq(bus));
++    bool pending = (bus->regs[R_I2CM_INTR_STS] & bus->regs[R_I2CM_INTR_CTRL]) ||
++                   (bus->regs[R_I2CS_INTR_STS] & bus->regs[R_I2CS_INTR_CTRL]);
++    bus->controller->intr_status = deposit32(bus->controller->intr_status,
++                                             bus->id, 1, pending);
++    qemu_set_irq(aic->bus_get_irq(bus), pending);
+ }
+ 
+ static uint64_t aspeed_i2c_bus_old_read(AspeedI2CBus *bus, hwaddr offset,
+@@ -165,6 +164,7 @@
+         value = extract64(bus->dma_dram_offset, 0, 32);
+         break;
+     case A_I2CM_CMD:
++        value = bus->regs[R_I2CM_CMD];
+         value = SHARED_FIELD_DP32(value, BUS_BUSY_STS, i2c_bus_busy(bus->bus));
+         break;
+     case A_I2CM_DMA_TX_ADDR_HI:
+@@ -650,6 +650,7 @@
+         break;
+     case A_I2CM_INTR_CTRL:
+         bus->regs[R_I2CM_INTR_CTRL] = value & 0x0007f07f;
++        aspeed_i2c_bus_update_packet_irq(bus);
+         break;
+     case A_I2CM_INTR_STS:
+         handle_rx = SHARED_ARRAY_FIELD_EX32(bus->regs, R_I2CM_INTR_STS, RX_DONE)
+@@ -659,11 +660,7 @@
+         if (aspeed_i2c_bus_pkt_mode_en(bus) &&
+            FIELD_EX32(value, I2CM_INTR_STS, PKT_CMD_DONE)) {
+             bus->regs[R_I2CM_INTR_STS] &= 0xf0001000;
+-            if (!bus->regs[R_I2CM_INTR_STS]) {
+-                bus->controller->intr_status &= ~(1 << bus->id);
+-                qemu_irq_lower(aic->bus_get_irq(bus));
+-            }
+-            aspeed_i2c_bus_raise_slave_interrupt(bus);
++            aspeed_i2c_bus_update_packet_irq(bus);
+             break;
+         }
+         bus->regs[R_I2CM_INTR_STS] &= ~(value & 0xf007f07f);
+@@ -678,10 +675,7 @@
+             bus->regs[R_I2CM_INTR_STS] |= bus->pending_intr_sts;
+             bus->pending_intr_sts = 0;
+         }
+-        if (!bus->regs[R_I2CM_INTR_STS]) {
+-            bus->controller->intr_status &= ~(1 << bus->id);
+-            qemu_irq_lower(aic->bus_get_irq(bus));
+-        }
++        aspeed_i2c_bus_update_packet_irq(bus);
+         if (handle_rx && (SHARED_ARRAY_FIELD_EX32(bus->regs, R_I2CM_CMD,
+                                                   M_RX_CMD) ||
+                           SHARED_ARRAY_FIELD_EX32(bus->regs, R_I2CM_CMD,
+@@ -795,22 +789,25 @@
+         break;
+     case A_I2CS_INTR_CTRL:
+         bus->regs[R_I2CS_INTR_CTRL] = value;
++        aspeed_i2c_bus_update_packet_irq(bus);
+         break;
+ 
+     case A_I2CS_INTR_STS:
+         if (ARRAY_FIELD_EX32(bus->regs, I2CS_INTR_CTRL, PKT_CMD_DONE)) {
+             if (ARRAY_FIELD_EX32(bus->regs, I2CS_INTR_STS, PKT_CMD_DONE) &&
+                 FIELD_EX32(value, I2CS_INTR_STS, PKT_CMD_DONE)) {
+-                bus->regs[R_I2CS_INTR_STS] &= 0xfffc0000;
++                bool parked = ARRAY_FIELD_EX32(bus->regs, I2CS_INTR_STS,
++                                               SLAVE_PARKING_STS) == 1;
++                bus->regs[R_I2CS_INTR_STS] &= 0xc0000000;
++                if (parked && SHARED_ARRAY_FIELD_EX32(bus->regs, R_I2CS_CMD, RX_BUFF_EN)) {
++                    SHARED_ARRAY_FIELD_DP32(bus->regs, R_I2CC_POOL_CTRL, RX_COUNT, 0);
++                    i2c_ack(bus->bus);
++                }
+             }
+         } else {
+             bus->regs[R_I2CS_INTR_STS] &= ~value;
+         }
+-        if (!bus->regs[R_I2CS_INTR_STS]) {
+-            bus->controller->intr_status &= ~(1 << bus->id);
+-            qemu_irq_lower(aic->bus_get_irq(bus));
+-        }
+-        aspeed_i2c_bus_raise_interrupt(bus);
++        aspeed_i2c_bus_update_packet_irq(bus);
+         break;
+     case A_I2CS_DMA_LEN_STS:
+         bus->regs[R_I2CS_DMA_LEN_STS] = 0;
+@@ -1370,6 +1367,48 @@
+     dc->desc = "Aspeed I2C Controller";
+ }
+ 
++/* The new register interface packs three independently enabled addresses. */
++static bool aspeed_i2c_slave_match(I2CSlave *slave, uint8_t address,
++                                   bool broadcast, I2CNodeList *current)
++{
++    AspeedI2CBus *bus = ASPEED_I2C_BUS(qdev_get_parent_bus(DEVICE(slave))->parent);
++    uint32_t addresses = bus->regs[R_I2CS_DEV_ADDR];
++    bool match = slave->address == address;
++
++    if (aspeed_i2c_is_new_mode(bus->controller) && (addresses & 0x808080)) {
++        match = false;
++        for (unsigned slot = 0; slot < 3; slot++) {
++            if (extract32(addresses, slot * 8, 8) == (0x80 | address)) {
++                bus->regs[R_I2CS_INTR_STS] = deposit32(bus->regs[R_I2CS_INTR_STS],
++                                                       30, 2, slot);
++                match = true;
++                break;
++            }
++        }
++    }
++    if (!match && !broadcast) {
++        return false;
++    }
++    I2CNode *node = g_new(I2CNode, 1);
++    node->elt = slave;
++    QLIST_INSERT_HEAD(current, node, next);
++    return true;
++}
++
++static bool aspeed_i2c_target_pool_mode(AspeedI2CBus *bus)
++{
++    return ARRAY_FIELD_EX32(bus->regs, I2CS_CMD, PKT_MODE_EN) &&
++           !SHARED_ARRAY_FIELD_EX32(bus->regs, R_I2CS_CMD, RX_DMA_EN);
++}
++
++static void aspeed_i2c_target_wait_for_buffer(AspeedI2CBus *bus)
++{
++    ARRAY_FIELD_DP32(bus->regs, I2CS_INTR_STS, SLAVE_PARKING_STS, 1);
++    ARRAY_FIELD_DP32(bus->regs, I2CS_INTR_STS, PKT_CMD_DONE, 1);
++    SHARED_ARRAY_FIELD_DP32(bus->regs, R_I2CS_CMD, RX_BUFF_EN, 0);
++    aspeed_i2c_bus_update_packet_irq(bus);
++}
++
+ static int aspeed_i2c_bus_new_slave_event(AspeedI2CBus *bus,
+                                           enum i2c_event event)
+ {
+@@ -1377,6 +1416,12 @@
+ 
+     switch (event) {
+     case I2C_START_SEND_ASYNC:
++        if (aspeed_i2c_target_pool_mode(bus)) {
++            SHARED_ARRAY_FIELD_DP32(bus->regs, R_I2CC_POOL_CTRL, RX_COUNT, 0);
++            ARRAY_FIELD_DP32(bus->regs, I2CS_INTR_STS, SLAVE_ADDR_RX_MATCH, 1);
++            aspeed_i2c_target_wait_for_buffer(bus);
++            break;
++        }
+         if (!SHARED_ARRAY_FIELD_EX32(bus->regs, R_I2CS_CMD, RX_DMA_EN)) {
+             qemu_log_mask(LOG_GUEST_ERROR,
+                           "%s: Slave mode RX DMA is not enabled\n", __func__);
+@@ -1392,10 +1437,12 @@
+         break;
+     case I2C_FINISH:
+         ARRAY_FIELD_DP32(bus->regs, I2CS_INTR_STS, PKT_CMD_DONE, 1);
+-        ARRAY_FIELD_DP32(bus->regs, I2CS_INTR_STS, SLAVE_ADDR_RX_MATCH, 1);
++        if (!aspeed_i2c_target_pool_mode(bus)) {
++            ARRAY_FIELD_DP32(bus->regs, I2CS_INTR_STS, SLAVE_ADDR_RX_MATCH, 1);
++        }
+         SHARED_ARRAY_FIELD_DP32(bus->regs, R_I2CS_INTR_STS, NORMAL_STOP, 1);
+         SHARED_ARRAY_FIELD_DP32(bus->regs, R_I2CS_INTR_STS, RX_DONE, 1);
+-        aspeed_i2c_bus_raise_slave_interrupt(bus);
++        aspeed_i2c_bus_update_packet_irq(bus);
+         break;
+     default:
+         qemu_log_mask(LOG_UNIMP, "%s: i2c event %d unimplemented\n",
+@@ -1450,6 +1497,24 @@
+ 
+ static void aspeed_i2c_bus_new_slave_send_async(AspeedI2CBus *bus, uint8_t data)
+ {
++    if (aspeed_i2c_target_pool_mode(bus)) {
++        unsigned count = SHARED_ARRAY_FIELD_EX32(bus->regs, R_I2CC_POOL_CTRL, RX_COUNT);
++        unsigned size = 1 + SHARED_ARRAY_FIELD_EX32(bus->regs, R_I2CC_POOL_CTRL, RX_SIZE);
++        unsigned limit = MIN(size, 16);
++        if (count >= limit) {
++            return;
++        }
++        bus->pool[16 + count++] = data;
++        SHARED_ARRAY_FIELD_DP32(bus->regs, R_I2CC_POOL_CTRL, RX_COUNT, count);
++        if (count == limit) {
++            SHARED_ARRAY_FIELD_DP32(bus->regs, R_I2CS_INTR_STS, RX_DONE, 1);
++            aspeed_i2c_target_wait_for_buffer(bus);
++        } else {
++            i2c_ack(bus->bus);
++        }
++        return;
++    }
++
+     assert(address_space_write(&bus->controller->dram_as,
+                                bus->dma_dram_offset,
+                                MEMTXATTRS_UNSPECIFIED, &data, 1) == MEMTX_OK);
+@@ -1487,6 +1552,7 @@
+     dc->desc = "Aspeed I2C Bus Slave";
+ 
+     sc->event = aspeed_i2c_bus_slave_event;
++    sc->match_and_add = aspeed_i2c_slave_match;
+     sc->send_async = aspeed_i2c_bus_slave_send_async;
+ }
+ 
+--- a/tests/qtest/meson.build
++++ b/tests/qtest/meson.build
+@@ -223,9 +223,11 @@
+   ['aspeed_gpio-test',
+    'aspeed_hace-test',
+    'aspeed_scu-test',
++   'aspeed_i2c-target-test',
+    'aspeed_smc-test']
+ qtests_aspeed64 = \
+   ['ast2700-gpio-test',
++   'aspeed_i2c-target-test',
+    'ast2700-hace-test',
+    'ast2700-sgpio-test',
+    'ast2700-smc-test']
+--- /dev/null
++++ b/tests/qtest/aspeed_i2c-target-test.c
+@@ -0,0 +1,84 @@
++/*
++ * AST2600 multi-address target reception using the QEMU I2C echo device.
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#include "qemu/osdep.h"
++#include "libqtest.h"
++
++#define GLOBAL 0x1e78a000
++#define BUS9   (GLOBAL + 0x500)
++#define BUS9_IRQ (110 + 9) /* AST2600 I2C SPI base plus bus index */
++#define POOL9  (GLOBAL + 0xc00 + 9 * 32)
++#define PKT_DONE (1U << 16)
++#define SLOT3 (2U << 30)
++#define PARK_RX (1U << 24)
++#define TRIGGER 0x70000
++
++static uint32_t wait_status(QTestState *s, uint32_t bits)
++{
++    for (unsigned i = 0; i < 1000; i++) {
++        uint32_t status = qtest_readl(s, BUS9 + 0x24);
++        if ((status & bits) == bits) {
++            return status;
++        }
++    }
++    g_error("target did not signal %#x", bits);
++}
++
++static void test_slot3_receive(void)
++{
++    QTestState *s = qtest_init("-machine ast2600-evb "
++                               "-device i2c-echo,bus=aspeed.i2c.bus.9,address=0x42");
++    qtest_irq_intercept_in(s, "/machine/soc/a7mpcore/gic");
++    qtest_writel(s, GLOBAL + 0xc, 6);
++    qtest_writel(s, BUS9, 3);
++    qtest_writel(s, BUS9 + 0x40, 0xa00000);
++    qtest_writel(s, BUS9 + 0x10, PKT_DONE);
++    qtest_writel(s, BUS9 + 0x20, PKT_DONE);
++    qtest_writel(s, BUS9 + 0x28, TRIGGER);
++
++    /* The echo target takes a return address followed by two data bytes. */
++    qtest_writel(s, POOL9, 0xbbaa20);
++    qtest_writel(s, BUS9 + 0xc, 2 << 8);
++    qtest_writel(s, BUS9 + 0x18, 0x42010063);
++    g_assert_cmphex(wait_status(s, PARK_RX | PKT_DONE | 0x80) >> 30, ==, 2);
++    /* Arm a single-byte buffer, forcing the guest to re-arm between bytes. */
++    for (unsigned i = 0; i < 2; i++) {
++        qtest_writel(s, BUS9 + 0xc, 0);
++        qtest_writel(s, BUS9 + 0x28, TRIGGER | (1 << 7));
++        qtest_writel(s, BUS9 + 0x24, PKT_DONE);
++        g_assert_cmphex(wait_status(s, SLOT3 | PARK_RX | PKT_DONE | 4) >> 30, ==, 2);
++        g_assert_cmphex(qtest_readb(s, POOL9 + 16), ==, i ? 0xbb : 0xaa);
++        g_assert_cmpuint(qtest_readl(s, BUS9 + 0xc) >> 24, ==, 1);
++    }
++    qtest_writel(s, BUS9 + 0x28, TRIGGER | (1 << 7));
++    qtest_writel(s, BUS9 + 0x24, PKT_DONE);
++    wait_status(s, PKT_DONE | (1 << 4));
++    g_assert_cmphex(qtest_readl(s, BUS9 + 0x14) & PKT_DONE, ==, PKT_DONE);
++    g_assert_true(qtest_get_irq(s, BUS9_IRQ));
++
++    /* Mask both pending completions, then enable each without new traffic. */
++    qtest_writel(s, BUS9 + 0x10, 0);
++    g_assert_true(qtest_get_irq(s, BUS9_IRQ));
++    qtest_writel(s, BUS9 + 0x20, 0);
++    g_assert_false(qtest_get_irq(s, BUS9_IRQ));
++    qtest_writel(s, BUS9 + 0x10, PKT_DONE);
++    g_assert_true(qtest_get_irq(s, BUS9_IRQ));
++    qtest_writel(s, BUS9 + 0x20, PKT_DONE);
++
++    /* Acknowledge the controller first. The target still owns the line. */
++    qtest_writel(s, BUS9 + 0x14, PKT_DONE);
++    g_assert_true(qtest_get_irq(s, BUS9_IRQ));
++    qtest_writel(s, BUS9 + 0x24, PKT_DONE);
++    g_assert_false(qtest_get_irq(s, BUS9_IRQ));
++    qtest_quit(s);
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++    if (qtest_has_device("i2c-echo") && qtest_has_machine("ast2600-evb")) {
++        qtest_add_func("/aspeed/i2c/slot3-packet-receive", test_slot3_receive);
++    }
++    return g_test_run();
++}

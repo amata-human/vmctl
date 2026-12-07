@@ -16,6 +16,16 @@ import (
 	"github.com/NVIDIA/vmctl/internal/subprocess"
 )
 
+func TestBuildIDChangesWithAST2600Patch(t *testing.T) {
+	original := ast2600I2CPatch
+	t.Cleanup(func() { ast2600I2CPatch = original })
+	before := (Builder{}).BuildID()
+	ast2600I2CPatch += "\nchanged patch contents\n"
+	if (Builder{}).BuildID() == before {
+		t.Fatal("changing the AST2600 patch reused the native runtime build ID")
+	}
+}
+
 func TestQEMUVersionMatchesPinnedRecipes(t *testing.T) {
 	for name, script := range map[string]string{"prepare.sh": prepareScript, "build.sh": buildScript} {
 		if !strings.Contains(script, "qemu-"+QEMUVersion+".tar.xz") && !strings.Contains(script, "== "+QEMUVersion+" ]]") {
@@ -34,7 +44,7 @@ func TestBuildUsesEmbeddedSourcesAndCleansUpOnFailure(t *testing.T) {
 				t.Fatalf("build invocation = %#v", spec)
 			}
 			sourceDir = filepath.Dir(spec.Arguments[0])
-			for _, name := range []string{"prepare.sh", "build.sh", "vmctl-pci.c"} {
+			for _, name := range []string{"prepare.sh", "build.sh", "vmctl-pci.c", "ast2600-i2c.patch"} {
 				if data, err := os.ReadFile(filepath.Join(sourceDir, name)); err != nil || len(data) == 0 {
 					t.Fatalf("embedded %s = %d bytes, %v", name, len(data), err)
 				}
