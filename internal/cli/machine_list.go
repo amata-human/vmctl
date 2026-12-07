@@ -24,8 +24,8 @@ type machineListJSON struct {
 
 func (c *CLI) list(ctx context.Context, command *urfavecli.Command) int {
 	args := command.Args().Slice()
-	if len(args) != 0 {
-		return c.usageFail(unexpectedArguments(command.FullName(), args, command.FullName()+" [-a] [-q] [--columns <columns>] [--format text|json]"))
+	if len(args) > 1 {
+		return c.usageFail(unexpectedArguments(command.FullName(), args, command.FullName()+" [machine] [-a] [-q] [--columns <columns>] [--format text|json]"))
 	}
 	quiet := command.Bool("quiet")
 	format := command.String("format")
@@ -61,8 +61,12 @@ func (c *CLI) list(ctx context.Context, command *urfavecli.Command) int {
 	if service.List == nil {
 		return c.fail(&diagnostic.Error{Code: diagnostic.CodeUnavailable, Summary: "machine list capability is unavailable"})
 	}
-	observeDisks := format == "json" || machineview.RequiresDisk(columns)
-	response, err := service.List(ctx, app.ListMachinesRequest{OnlyActive: !command.Bool("all"), ObserveDisks: observeDisks})
+	observeDisks := (format == "json" && !command.Bool("no-disk")) || (format == "text" && machineview.RequiresDisk(columns))
+	var target string
+	if len(args) == 1 {
+		target = args[0]
+	}
+	response, err := service.List(ctx, app.ListMachinesRequest{Target: target, OnlyActive: target == "" && !command.Bool("all"), ObserveDisks: observeDisks})
 	if err != nil {
 		return c.fail(err)
 	}
@@ -136,6 +140,12 @@ func machineColumnHeading(column machineview.Column) string {
 		return "CREATED"
 	case machineview.ColumnStatus:
 		return "STATUS"
+	case machineview.ColumnState:
+		return "LAST KNOWN"
+	case machineview.ColumnDesired:
+		return "DESIRED"
+	case machineview.ColumnReconciled:
+		return "RECONCILED"
 	case machineview.ColumnHealth:
 		return "HEALTH"
 	case machineview.ColumnCPUs:
@@ -186,6 +196,22 @@ func machineColumnValue(machine domain.Machine, column machineview.Column, now t
 		return machine.CreatedAt.UTC().Format(time.RFC3339)
 	case machineview.ColumnStatus:
 		return machineStatus(machine, now)
+	case machineview.ColumnState:
+		if machine.LastObservedState != "" {
+			return string(machine.LastObservedState)
+		}
+		return string(machine.State)
+	case machineview.ColumnDesired:
+		return valueOrDash(string(machine.DesiredState))
+	case machineview.ColumnReconciled:
+		age := "never"
+		if machine.LastReconciledAt != nil {
+			age = conciseDuration(now.Sub(*machine.LastReconciledAt)) + " ago"
+		}
+		if machine.ReconcileFailures > 0 {
+			return fmt.Sprintf("%s (retrying, failures=%d)", age, machine.ReconcileFailures)
+		}
+		return age
 	case machineview.ColumnHealth:
 		if machine.HealthObservation == nil {
 			return "unknown"

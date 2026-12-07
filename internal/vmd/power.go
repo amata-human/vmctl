@@ -424,9 +424,9 @@ func (b *PowerBroker) Apply(ctx context.Context, peerCID uint32, action string) 
 			"restart_target_stopped", "restart requires a running target", "")
 		return "", &diagnostic.Error{Code: diagnostic.CodeConflict, Summary: "BMC power restart requires a running target"}
 	}
-	if supersededID != "" {
-		b.cancelWorker(supersededID)
-	}
+	// A superseded worker may be performing a physical transition. Its
+	// durable operation identity fences completion, and an observation wait
+	// is woken by the new intent without interrupting the command itself.
 	if created && restartPowerAction(action) {
 		if b.RequestReconcile == nil {
 			b.failAcceptedOperation(resolved, operation.ID,
@@ -456,7 +456,11 @@ func (b *PowerBroker) Apply(ctx context.Context, peerCID uint32, action string) 
 			return "", err
 		}
 	}
-	b.startWorker(resolved, operation)
+	scheduled := created && b.RequestReconcile != nil && (restartPowerAction(action) || powerAction == domain.PowerActionForceOff)
+	if scheduled {
+		b.RequestReconcile(resolved.Directory, restartReconciliationConfig(resolved.Config, operation.Action), target.ID)
+	}
+	b.startWorker(resolved, operation, scheduled)
 	return stateValue, nil
 }
 
@@ -577,7 +581,7 @@ func (b *PowerBroker) submitOperation(ctx context.Context, resolved resolvedPowe
 	return operation, true, "", nil
 }
 
-func (b *PowerBroker) startWorker(resolved resolvedPowerBinding, operation domain.PowerOperation) {
+func (b *PowerBroker) startWorker(resolved resolvedPowerBinding, operation domain.PowerOperation, scheduled bool) {
 	b.mu.Lock()
 	if b.workers == nil {
 		b.workers = make(map[string]context.CancelCauseFunc)
@@ -592,7 +596,7 @@ func (b *PowerBroker) startWorker(resolved resolvedPowerBinding, operation domai
 	b.mu.Unlock()
 	go func() {
 		defer b.workerWG.Done()
-		b.runWorker(workerCtx, resolved, operation)
+		b.runWorker(workerCtx, resolved, operation, scheduled)
 	}()
 }
 
@@ -609,22 +613,13 @@ func (b *PowerBroker) StopWorkers() {
 	b.workerWG.Wait()
 }
 
-func (b *PowerBroker) cancelWorker(operationID string) {
-	b.mu.Lock()
-	cancel := b.workers[operationID]
-	b.mu.Unlock()
-	if cancel != nil {
-		cancel(invocation.ErrOperationPreempted)
-	}
-}
-
 func (b *PowerBroker) finishWorker(operationID string) {
 	b.mu.Lock()
 	delete(b.workers, operationID)
 	b.mu.Unlock()
 }
 
-func (b *PowerBroker) runWorker(parent context.Context, resolved resolvedPowerBinding, operation domain.PowerOperation) {
+func (b *PowerBroker) runWorker(parent context.Context, resolved resolvedPowerBinding, operation domain.PowerOperation, scheduled bool) {
 	defer b.finishWorker(operation.ID)
 	var err error
 	if !b.now().Before(operation.CreatedAt.Add(resolved.Config.ActionTimeout)) {
@@ -660,19 +655,27 @@ func (b *PowerBroker) runWorker(parent context.Context, resolved resolvedPowerBi
 		if b.RequestReconcile == nil {
 			err = &diagnostic.Error{Code: diagnostic.CodeUnavailable, Summary: "BMC power restart reconciliation is unavailable"}
 		} else {
-			err = b.resumeOperationRestart(ctx, resolved, operation)
+			if !scheduled {
+				err = b.resumeOperationRestart(ctx, resolved, operation)
+				if err == nil {
+					b.RequestReconcile(resolved.Directory, restartReconciliationConfig(resolved.Config, operation.Action), resolved.Binding.TargetMachineID)
+				}
+			}
 			if err == nil {
-				b.RequestReconcile(resolved.Directory, restartReconciliationConfig(resolved.Config, operation.Action), resolved.Binding.TargetMachineID)
 				err = b.waitForRestart(ctx, resolved, operation)
 			}
 		}
+	} else if executor, ok := b.Executor.(interface {
+		ApplyShutdownOperation(context.Context, string, domain.PowerOperation, vmdconfig.VMDConfig) error
+	}); ok && (operation.Action == domain.PowerActionForceOff || operation.Action == domain.PowerActionGracefulShutdown) {
+		err = executor.ApplyShutdownOperation(ctx, resolved.Directory, operation, resolved.Config)
 	} else {
 		err = b.executePowerAction(ctx, resolved, operation.Action)
 	}
 	if context.Cause(parent) != nil {
 		return
 	}
-	if errors.Is(context.Cause(ctx), invocation.ErrOperationPreempted) {
+	if errors.Is(err, invocation.ErrOperationPreempted) {
 		return
 	}
 	if err == nil {
@@ -778,7 +781,18 @@ func (b *PowerBroker) waitForRestart(ctx context.Context, resolved resolvedPower
 	defer ticker.Stop()
 	lastRequest := b.now()
 	for {
-		machine, err := b.savedPowerTarget(ctx, resolved)
+		var machine domain.Machine
+		err := b.updateOperation(ctx, resolved, func(store *state.Store) error {
+			op, err := store.PowerOperation(ctx, operation.ID)
+			if err != nil {
+				return err
+			}
+			if !op.Status.Active() {
+				return invocation.ErrOperationPreempted
+			}
+			machine, err = store.MachineByID(ctx, resolved.Binding.TargetMachineID)
+			return err
+		})
 		if err != nil {
 			return err
 		}

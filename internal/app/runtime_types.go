@@ -125,6 +125,9 @@ type DaemonServiceFactory func(Scope) DaemonService
 // RuntimeDependencies contains process-level dependencies shared by the
 // scoped services constructed by NewRuntimeFactory.
 type RuntimeDependencies struct {
+	RequestMachineReconcile func(string, vmdconfig.VMDConfig, string)
+	ActiveMachineDone       func(directory, machineID string) <-chan struct{}
+	MachineRetryCounts      func(string) map[string]int
 	// MachineRecovery optionally supplies exact-machine recovery for an injected runtime.
 	MachineRecovery        func(*state.Store) func(context.Context, string) error
 	ReconcileNetworkAnchor func(*state.Store) func(context.Context, string) error

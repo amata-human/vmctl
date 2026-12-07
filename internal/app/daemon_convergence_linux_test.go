@@ -99,7 +99,7 @@ func TestDaemonListConvergesAfterProcessWatchRegistrationFailure(t *testing.T) {
 			background.Request(directory, config)
 		case <-ctx.Done():
 		}
-	}, nil)
+	})
 	monitor.RequestMachineReconcile = background.RequestMachine
 	var once sync.Once
 	monitor.OpenPIDFD = func(int, int) (int, error) {

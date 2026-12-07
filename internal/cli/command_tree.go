@@ -471,10 +471,11 @@ func acceleratorOption() urfavecli.Flag {
 func (c *CLI) machineCommands(listName string) []*urfavecli.Command {
 	return []*urfavecli.Command{
 		c.daemonActions(c.createCommand()),
-		c.daemonActions(commandLeaf(listName, "list running and frozen machines", "", func(ctx context.Context, command *urfavecli.Command) int {
+		c.daemonActions(commandLeaf(listName, "list active machines or show a named machine in any state", "[machine]", func(ctx context.Context, command *urfavecli.Command) int {
 			return c.list(ctx, command)
 		}, boolOption("all", "include stopped machines", "a"),
 			boolOption("quiet", "print only machine IDs", "q"),
+			boolOption("no-disk", "skip disk observation for JSON output"),
 			stringOption("columns", "", "comma-separated table columns"),
 			stringOption("format", "text", "output format: text or json"))),
 		c.daemonActions(commandLeaf("clone", "clone a stopped machine", "<machine>", func(ctx context.Context, command *urfavecli.Command) int {
@@ -497,7 +498,12 @@ func (c *CLI) machineCommands(listName string) []*urfavecli.Command {
 		}, boolOption("follow", "follow new serial console output", "f"))),
 		c.daemonActions(c.healthCommand()),
 		c.daemonActions(leaf("machine-type", "select a versioned machine type for a stopped VM", "<machine> <type>", c.setMachineType)),
-		c.daemonActions(outputCommand("inspect", "show machine diagnostics", "<machine> [machine...]", "json", c.inspect)),
+		c.daemonActions(commandLeaf("wait", "wait for a machine observation or terminal power operation", "<machine>", func(ctx context.Context, cmd *urfavecli.Command) int {
+			return c.waitMachine(ctx, cmd.Args().Slice(), cmd.String("observed"), cmd.String("operation"), cmd.Duration("timeout"))
+		}, stringOption("observed", "", "wait for a settled machine observation: running, stopped, frozen, or ready"), stringOption("operation", "", "wait for this power operation ID"), durationOption("timeout", 2*time.Minute, "maximum wait"))),
+		c.daemonActions(commandLeaf("inspect", "show machine diagnostics", "<machine> [machine...]", func(ctx context.Context, cmd *urfavecli.Command) int {
+			return c.inspect(ctx, cmd.Args().Slice(), cmd.String("format"), cmd.Bool("no-wait"))
+		}, outputFormatFlag("json"), boolOption("no-wait", "return the saved machine snapshot immediately"))),
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/NVIDIA/vmctl/internal/vsock"
 	virsh "github.com/NVIDIA/vmctl/library/bmc/shims/virsh/internal"
+	"golang.org/x/term"
 )
 
 // watchCommand is the internal entry point of the detached escalation watcher.
@@ -39,6 +40,9 @@ func run(arguments []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	client := virsh.Client{Dialer: vsock.Dialer{}}
+	if file, ok := stdout.(*os.File); ok {
+		client.ShowAcknowledgment = term.IsTerminal(int(file.Fd()))
+	}
 	if len(arguments) == 3 && arguments[0] == watchCommand {
 		return watch(ctx, client, arguments[1], arguments[2])
 	}

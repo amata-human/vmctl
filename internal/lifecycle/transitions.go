@@ -44,6 +44,7 @@ type transitionTarget struct {
 }
 
 type transitionChange struct {
+	desiredRevision  int64
 	operation        operation
 	target           transitionTarget
 	prepareNetwork   bool
@@ -167,8 +168,9 @@ func (s transitionService) prepareUnfreeze(ctx context.Context, target string) (
 
 func newTransition(operation operation, machine domain.Machine, result domain.MachineState) transitionChange {
 	return transitionChange{
-		operation: operation,
-		target:    transitionTarget{MachineID: machine.ID, CurrentState: machine.State, ResultState: result},
+		operation:       operation,
+		desiredRevision: machine.DesiredRevision,
+		target:          transitionTarget{MachineID: machine.ID, CurrentState: machine.State, ResultState: result},
 	}
 }
 

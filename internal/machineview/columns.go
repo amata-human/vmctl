@@ -20,6 +20,9 @@ const (
 	ColumnImage        Column = "image"
 	ColumnCreated      Column = "created"
 	ColumnStatus       Column = "status"
+	ColumnState        Column = "state"
+	ColumnDesired      Column = "desired"
+	ColumnReconciled   Column = "reconciled"
 	ColumnHealth       Column = "health"
 	ColumnCPUs         Column = "cpus"
 	ColumnMemory       Column = "memory"
@@ -35,6 +38,7 @@ var supportedColumns = []Column{
 	ColumnImage,
 	ColumnCreated,
 	ColumnStatus,
+	ColumnDesired, ColumnState, ColumnReconciled,
 	ColumnHealth,
 	ColumnCPUs,
 	ColumnMemory,
@@ -57,6 +61,7 @@ var defaultColumns = []Column{
 	ColumnMemory,
 	ColumnNetworks,
 	ColumnIPs,
+	ColumnDesired, ColumnState, ColumnReconciled,
 }
 
 func ParseCSV(value string) ([]Column, error) {

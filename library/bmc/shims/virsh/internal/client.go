@@ -32,12 +32,13 @@ type Dialer interface {
 }
 
 type Client struct {
-	Dialer     Dialer
-	HTTPClient HTTPDoer
-	HostCID    uint32
-	Port       uint32
-	MediaPort  uint32
-	Deadline   time.Duration
+	ShowAcknowledgment bool
+	Dialer             Dialer
+	HTTPClient         HTTPDoer
+	HostCID            uint32
+	Port               uint32
+	MediaPort          uint32
+	Deadline           time.Duration
 	// MediaSlotsPath records which medium backs each BMC virtual media target.
 	// Empty selects a file in the system temporary directory.
 	MediaSlotsPath string
@@ -109,6 +110,7 @@ type BootAttempt struct {
 }
 
 type command struct {
+	verboseReset    bool
 	request         powerRequest
 	renderState     bool
 	renderOperation bool
@@ -219,6 +221,9 @@ func (c Client) Run(ctx context.Context, arguments []string) (stdout string, ret
 	if command.request.Operation == "apply" && command.request.Action == "GracefulRestart" {
 		return "", c.armGracefulRestartEscalation(ctx)
 	}
+	if command.request.Action == "ForceRestart" && (c.ShowAcknowledgment || command.verboseReset) {
+		return "Reset request accepted for power-target.\n", nil
+	}
 	if !command.renderState {
 		return "", nil
 	}
@@ -317,6 +322,9 @@ func parseCommand(arguments []string) (command, error) {
 			operation = mediaAttachEmpty
 		}
 		return command{media: &mediaCommand{operation: operation, deviceXML: remaining[2]}}, nil
+	}
+	if len(remaining) == 3 && remaining[0] == "reset" && remaining[1] == "--verbose" && remaining[2] == PowerTargetDomain {
+		return command{request: powerRequest{Operation: "apply", Action: "ForceRestart"}, verboseReset: true}, nil
 	}
 	if len(remaining) != 2 {
 		return command{}, invalidArguments("expected one power command and the bound domain")

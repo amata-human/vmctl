@@ -860,7 +860,7 @@ func TestManufactureTPMReportsSetupStderrAndPreservesCause(t *testing.T) {
 // TPM state lock and deleting the machine does not remove state it may still
 // write.
 func TestStopAndKillStopTheRecordedTPMEmulator(t *testing.T) {
-	for _, operation := range []string{"stop", "kill"} {
+	for _, operation := range []string{"stop", "kill", "already exited"} {
 		t.Run(operation, func(t *testing.T) {
 			directory, request, runtime, config := newTPMStartFixture(t)
 			runner := &swtpmDaemonRunner{t: t}
@@ -874,6 +874,8 @@ func TestStopAndKillStopTheRecordedTPMEmulator(t *testing.T) {
 			stop := client.Stop
 			if operation == "kill" {
 				stop = client.Kill
+			} else if operation == "already exited" {
+				stop = client.CleanupExitedRuntime
 			}
 			if err := stop(t.Context(), target); err != nil {
 				t.Fatal(err)

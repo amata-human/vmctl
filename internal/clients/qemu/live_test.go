@@ -18,6 +18,7 @@ import (
 	"github.com/NVIDIA/vmctl/internal/acceleration"
 	"github.com/NVIDIA/vmctl/internal/architecture"
 	"github.com/NVIDIA/vmctl/internal/diagnostic"
+	"github.com/NVIDIA/vmctl/internal/invocation"
 	"github.com/NVIDIA/vmctl/internal/logging"
 	runtimeprocess "github.com/NVIDIA/vmctl/internal/reconcile/process"
 )
@@ -666,5 +667,19 @@ func TestUsernetHasForwardMatchesExactPublication(t *testing.T) {
 				t.Fatalf("usernetHasForward() = %t, want %t", got, test.want)
 			}
 		})
+	}
+}
+
+func TestGracefulStopWakePreservesQMPCommandContext(t *testing.T) {
+	identity := runtimeprocess.Identity{PID: 4242, StartTime: 77, HostBootID: "host-boot"}
+	monitor := &recordingControlMonitor{}
+	client := &Live{Monitor: monitor, InspectProcess: func(string) (runtimeprocess.Identity, bool, error) { return identity, true, nil }, InspectIdentity: func(int) (runtimeprocess.Identity, error) { return identity, nil }}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	wait, wake := context.WithCancelCause(ctx)
+	wake(invocation.ErrShutdownWaitInterrupted)
+	err := client.Stop(invocation.WithShutdownWait(ctx, wait), Target{Runtime: Runtime{PIDFile: "/runtime/qemu.pid", PID: identity.PID, ProcessStartTime: identity.StartTime, HostBootID: identity.HostBootID, QMPPath: "/runtime/qmp.sock"}})
+	if !errors.Is(err, context.Canceled) || ctx.Err() != nil || !slices.Equal(monitor.commands, []string{"system_powerdown"}) {
+		t.Fatalf("commands=%v operation=%v wait=%v", monitor.commands, ctx.Err(), err)
 	}
 }

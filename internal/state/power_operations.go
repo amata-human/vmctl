@@ -15,7 +15,7 @@ import (
 )
 
 func (s *Store) AddPowerOperation(ctx context.Context, operation domain.PowerOperation) error {
-	return s.write(ctx, "add BMC power operation", func(conn *sql.Conn) error {
+	err := s.write(ctx, "add BMC power operation", func(conn *sql.Conn) error {
 		var retry any
 		if operation.RetryOfOperationID != "" {
 			retry = operation.RetryOfOperationID
@@ -30,17 +30,24 @@ retry_of_operation_id, created_at, updated_at, initial_runtime_generation
 		if err != nil {
 			return fmt.Errorf("insert BMC power operation: %w", err)
 		}
-		if operation.Action == domain.PowerActionForceOff || operation.Action == domain.PowerActionGracefulShutdown {
+		if operation.Action == domain.PowerActionForceOff {
+			return saveForceStop(ctx, conn, operation.TargetMachineID, operation.ID)
+		}
+		if operation.Action == domain.PowerActionGracefulShutdown {
 			if _, err := conn.ExecContext(ctx, `DELETE FROM machine_boot_intents WHERE machine_id=?`, operation.TargetMachineID); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+	if err == nil && operation.Action == domain.PowerActionForceOff {
+		s.WakeShutdown(operation.TargetMachineID)
+	}
+	return err
 }
 
 func (s *Store) ReplacePowerOperation(ctx context.Context, previousID string, operation domain.PowerOperation) error {
-	return s.write(ctx, "supersede BMC power operation", func(conn *sql.Conn) error {
+	err := s.writeWithEvents(ctx, machineEvents{powerChanged: true}, "supersede BMC power operation", func(conn *sql.Conn) error {
 		formatted := formatTime(operation.CreatedAt.UTC())
 		result, err := conn.ExecContext(ctx, `UPDATE power_operations SET
 status = 'superseded', phase = NULL, superseded_by_operation_id = NULL,
@@ -72,7 +79,10 @@ retry_of_operation_id, created_at, updated_at, initial_runtime_generation
 SET superseded_by_operation_id = ? WHERE id = ?`, operation.ID, previousID); err != nil {
 			return fmt.Errorf("link superseded BMC power operation: %w", err)
 		}
-		if operation.Action == domain.PowerActionForceOff || operation.Action == domain.PowerActionGracefulShutdown {
+		if operation.Action == domain.PowerActionForceOff {
+			return saveForceStop(ctx, conn, operation.TargetMachineID, operation.ID)
+		}
+		if operation.Action == domain.PowerActionGracefulShutdown {
 			_, err := conn.ExecContext(ctx, `DELETE FROM machine_boot_intents WHERE machine_id=?`, operation.TargetMachineID)
 			return err
 		}
@@ -90,6 +100,10 @@ WHERE id = ? AND EXISTS (SELECT 1 FROM machine_boot_intents WHERE machine_id = ?
 		}
 		return nil
 	})
+	if err == nil && operation.Action == domain.PowerActionForceOff {
+		s.WakeShutdown(operation.TargetMachineID)
+	}
+	return err
 }
 
 func (s *Store) PowerOperation(ctx context.Context, id string) (domain.PowerOperation, error) {
@@ -176,7 +190,7 @@ WHERE id = ? AND status IN ('accepted', 'running')`,
 // request result is terminal, but the accepted boot remains armed until execution
 // completes or an explicit stop/delete/supersession cancels it.
 func (s *Store) FailPowerRestart(ctx context.Context, id, code, summary string, recommended domain.PowerAction, updatedAt string) error {
-	return s.write(ctx, "record BMC request failure", func(conn *sql.Conn) error {
+	return s.writeWithEvents(ctx, machineEvents{powerChanged: true}, "record BMC request failure", func(conn *sql.Conn) error {
 		operation, err := readPowerOperation(ctx, conn, `WHERE id = ?`, id)
 		if err != nil {
 			return err
@@ -198,7 +212,7 @@ recommended_action = NULL, updated_at = ? WHERE id = ? AND status IN ('accepted'
 }
 
 func (s *Store) updatePowerOperation(ctx context.Context, id, statement string, arguments ...any) error {
-	return s.write(ctx, "update BMC power operation", func(conn *sql.Conn) error {
+	return s.writeWithEvents(ctx, machineEvents{powerChanged: true}, "update BMC power operation", func(conn *sql.Conn) error {
 		arguments = append(arguments, id)
 		result, err := conn.ExecContext(ctx, statement, arguments...)
 		if err != nil {

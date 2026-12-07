@@ -67,8 +67,16 @@ func TestRequestsIsolateUnrelatedReconciliationFailures(t *testing.T) {
 					return err
 				},
 				"inspect exact machine": func() error {
-					_, err := runtime.Machines.InspectExact(t.Context(), MachineTargetRequest{Target: machine.ID})
-					return err
+					for _, target := range []string{machine.Name, machine.ID} {
+						response, err := runtime.Machines.InspectExact(t.Context(), MachineTargetRequest{Target: target})
+						if err != nil {
+							return err
+						}
+						if response.Machine.ID != machine.ID {
+							return fmt.Errorf("inspect %s returned %s", target, response.Machine.ID)
+						}
+					}
+					return nil
 				},
 				"list images":   func() error { _, err := runtime.Images.List(t.Context(), ListImagesRequest{}); return err },
 				"list networks": func() error { _, err := runtime.Networks.List(t.Context(), ListNetworksRequest{}); return err },

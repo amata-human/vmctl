@@ -96,7 +96,7 @@ func TestPowerWorkerDoesNotReplayTerminalSnapshot(t *testing.T) {
 				}
 			}
 			// Query may have read this active snapshot before terminalization.
-			broker.runWorker(t.Context(), resolved, operation)
+			broker.runWorker(t.Context(), resolved, operation, false)
 			if actions := broker.Executor.(*recordingPowerExecutor).actions; len(actions) != 0 {
 				t.Fatalf("replayed terminal operation: %v", actions)
 			}
@@ -125,7 +125,7 @@ func TestPowerRecoveryDoesNotRestartCompletedReplacement(t *testing.T) {
 	// checkpoint. Recovery must observe the new runtime rather than reboot it.
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	broker.runWorker(ctx, resolved, operation)
+	broker.runWorker(ctx, resolved, operation, false)
 	machine, err := store.Resolve(t.Context(), "target-id")
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +211,7 @@ func TestPowerRestartOutlivesSingleReconciliationPass(t *testing.T) {
 	}
 	resolved.Config.ReconciliationTimeout = 10 * time.Millisecond
 	done := make(chan struct{})
-	go func() { defer close(done); broker.runWorker(t.Context(), resolved, operation) }()
+	go func() { defer close(done); broker.runWorker(t.Context(), resolved, operation, false) }()
 	// Model a legitimate shutdown taking longer than one reconciliation pass.
 	timer := time.NewTimer(100 * time.Millisecond)
 	defer timer.Stop()
@@ -358,7 +358,7 @@ func TestPowerRecoveryTerminalizesExpiredAction(t *testing.T) {
 	if err := store.AddPowerOperation(t.Context(), operation); err != nil {
 		t.Fatal(err)
 	}
-	broker.runWorker(t.Context(), resolved, operation)
+	broker.runWorker(t.Context(), resolved, operation, false)
 	failed, err := store.PowerOperation(t.Context(), operation.ID)
 	if err != nil || failed.Status != domain.PowerOperationFailed {
 		t.Fatalf("expired operation = %#v, %v", failed, err)
@@ -405,7 +405,7 @@ func TestPowerPhysicalReconciliationOutlivesMaintenanceBudget(t *testing.T) {
 	broker.RequestReconcile = background.RequestMachine
 	workerCtx, stopWorker := context.WithTimeout(t.Context(), 5*time.Second)
 	defer stopWorker()
-	broker.runWorker(workerCtx, resolved, operation)
+	broker.runWorker(workerCtx, resolved, operation, false)
 	select {
 	case err := <-physical:
 		if err != nil {
@@ -475,7 +475,7 @@ func TestPowerRecoveryDoesNotRearmCanceledReservation(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	broker.runWorker(ctx, resolved, operation)
+	broker.runWorker(ctx, resolved, operation, false)
 	machine, err := store.Resolve(t.Context(), "target-id")
 	if err != nil || machine.BootIntent != nil {
 		t.Fatalf("rearmed canceled restart: %#v, %v", machine.BootIntent, err)
@@ -497,7 +497,7 @@ func TestExpiredSupersessionPreservesOnlyBootIntent(t *testing.T) {
 				t.Fatal(err)
 			}
 			broker.Now = nil
-			broker.runWorker(t.Context(), resolved, operation)
+			broker.runWorker(t.Context(), resolved, operation, false)
 			machine, err := store.Resolve(t.Context(), "target-id")
 			if err != nil || (machine.BootIntent != nil) != (action == domain.PowerActionForceRestart) {
 				t.Fatalf("terminal supersession has incorrect intent: %#v, %v", machine.BootIntent, err)
@@ -556,7 +556,7 @@ func TestPowerRecoveryDoesNotRearmCanceledInheritedReservation(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	broker.runWorker(ctx, resolved, operation)
+	broker.runWorker(ctx, resolved, operation, false)
 	machine, err := store.Resolve(t.Context(), "target-id")
 	if err != nil || machine.BootIntent != nil {
 		t.Fatalf("rearmed canceled inherited restart: %#v, %v", machine.BootIntent, err)

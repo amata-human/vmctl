@@ -347,7 +347,7 @@ func TestMachineTransitionsRecoverAfterEveryDiscoveredAction(t *testing.T) {
 				return err
 			},
 			wantState: domain.MachineStopped, wantRuntime: toolqemu.RuntimeStopped,
-			wantPlan: []string{"update machine state", "force QEMU stop", "update machine state"},
+			wantPlan: []string{"update machine state", "update machine state", "force QEMU stop", "update machine state"},
 		},
 		{
 			name: "freeze",

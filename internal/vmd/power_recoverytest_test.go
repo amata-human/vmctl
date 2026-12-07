@@ -344,6 +344,13 @@ func TestPowerBrokerAcknowledgesCommittedRestartBeforeBackgroundReconciliationCo
 				pending.Runtime.Generation != runtime.runtime.Generation || pending.Runtime.Phase != domain.RuntimeLaunching {
 				t.Errorf("machine after acknowledged BMC %s = %#v, want stopped with launching replacement runtime", action, pending)
 			}
+			operation, err := store.LatestPowerOperation(t.Context(), target.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !operation.Status.Active() || pending.LastReconciledAt != nil {
+				t.Fatalf("launch still in progress: operation=%s reconciled=%v", operation.Status, pending.LastReconciledAt)
+			}
 			wantForce := action != "GracefulRestart"
 			if pending.BootIntent != nil && pending.BootIntent.Force != wantForce {
 				t.Errorf("machine after acknowledged BMC %s force = %t, want %t", action, pending.BootIntent.Force, wantForce)
@@ -367,6 +374,13 @@ func TestPowerBrokerAcknowledgesCommittedRestartBeforeBackgroundReconciliationCo
 			}
 			if recovered.Runtime.Generation != runtime.runtime.Generation || !runtime.alive.Load() {
 				t.Fatalf("machine after BMC background reconciliation = %#v, QEMU alive = %t", recovered, runtime.alive.Load())
+			}
+			operation, err = store.PowerOperation(t.Context(), operation.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if operation.Status != domain.PowerOperationSucceeded || recovered.LastReconciledAt == nil {
+				t.Fatalf("completed boot: operation=%s reconciled=%v", operation.Status, recovered.LastReconciledAt)
 			}
 			if kills := runtime.replacementKills.Load(); kills != 0 {
 				t.Fatalf("reconciliation killed the BMC replacement runtime %d times", kills)

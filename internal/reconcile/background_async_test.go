@@ -5,78 +5,13 @@ package reconcile
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/NVIDIA/vmctl/internal/vmdconfig"
 )
-
-func TestBackgroundQuietDirectoryDoesNotBlockOtherDirectories(t *testing.T) {
-	priority := NewBackgroundPriority(time.Hour)
-	priority.NotifyForeground("/state/a")
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	var ran bool
-	service := NewBackgroundService(func(directory string, _ vmdconfig.VMDConfig) (StartupRuntime, error) {
-		return StartupRuntime{ReconcileMachine: func(context.Context, string) error {
-			if directory == "/state/b" {
-				ran = true
-				cancel()
-			}
-			return nil
-		}}, nil
-	}, priority)
-	service.RequestMachine("/state/a", vmdconfig.Default(), "machine-a")
-	service.RequestMachine("/state/b", vmdconfig.Default(), "machine-b")
-	if err := service.Run(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if !ran {
-		t.Fatal("quiet period blocked an unrelated state directory")
-	}
-}
-
-func TestBackgroundPreemptedExactRequestPreservesNewestPendingConfig(t *testing.T) {
-	priority := NewBackgroundPriority(time.Millisecond)
-	started := make(chan vmdconfig.VMDConfig, 4)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	service := NewBackgroundService(func(_ string, config vmdconfig.VMDConfig) (StartupRuntime, error) {
-		return StartupRuntime{ReconcileMachine: func(ctx context.Context, _ string) error {
-			started <- config
-			<-ctx.Done()
-			return ctx.Err()
-		}}, nil
-	}, priority)
-	done := make(chan error, 1)
-	go func() { done <- service.Run(ctx) }()
-	awaitConfig := func(want vmdconfig.VMDConfig) {
-		t.Helper()
-		select {
-		case got := <-started:
-			if got != want {
-				t.Fatalf("config = %#v, want %#v", got, want)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("exact reconciliation did not resume")
-		}
-	}
-	first := vmdconfig.Default()
-	service.RequestMachine("/state/project", first, "machine-a")
-	awaitConfig(first)
-	second := first
-	second.ReconciliationTimeout = time.Minute
-	service.RequestMachine("/state/project", second, "machine-a")
-	third := second
-	third.ReconciliationTimeout = 2 * time.Minute
-	service.RequestMachine("/state/project", third, "machine-a")
-	priority.NotifyForeground("/state/project")
-	awaitConfig(third)
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestBackgroundShutdownJoinsExactRuntimeCleanup(t *testing.T) {
 	started := make(chan struct{})
@@ -127,4 +62,156 @@ func TestBackgroundShutdownJoinsExactRuntimeCleanup(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("shutdown did not join exact reconciliation")
 	}
+}
+
+func TestPeriodicSweepJoinsActiveKeyAndRunsOtherKeys(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	started := make(chan string, 4)
+	release := make(chan struct{})
+	service := NewBackgroundService(func(string, vmdconfig.VMDConfig) (StartupRuntime, error) {
+		return StartupRuntime{ReconcileMachine: func(ctx context.Context, id string) error {
+			started <- id
+			if id == "busy" {
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			return nil
+		}}, nil
+	})
+	config := vmdconfig.Default()
+	service.RequestMachine("dir", config, "busy")
+	stopped := make(chan error, 1)
+	go func() { stopped <- service.Run(ctx) }()
+	defer func() {
+		cancel()
+		if err := <-stopped; err != nil {
+			t.Error(err)
+		}
+	}()
+	next := func(want string) {
+		t.Helper()
+		select {
+		case got := <-started:
+			if got != want {
+				t.Fatalf("started %s; want %s", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	next("busy")
+	sweep := make(chan error, 1)
+	go func() { sweep <- service.CheckMachines(ctx, "dir", config, []string{"busy", "free"}) }()
+	next("free")
+	select {
+	case <-sweep:
+		t.Fatal("sweep completed before busy key")
+	default:
+	}
+	close(release)
+	if err := <-sweep; err != nil {
+		t.Fatal(err)
+	}
+	if len(started) != 0 {
+		t.Fatal("periodic check duplicated active work")
+	}
+}
+
+func TestRetryUsesQueuedPowerBudget(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	short := vmdconfig.Default()
+	short.ReconciliationTimeout = 40 * time.Millisecond
+	long := short
+	long.ReconciliationTimeout = time.Second
+	started := make(chan time.Duration, 4)
+	queued := make(chan struct{})
+	service := NewBackgroundService(func(_ string, config vmdconfig.VMDConfig) (StartupRuntime, error) {
+		return StartupRuntime{ReconcileMachine: func(attempt context.Context, _ string) error {
+			started <- config.ReconciliationTimeout
+			if config.ReconciliationTimeout == short.ReconciliationTimeout {
+				select {
+				case <-queued:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+				<-attempt.Done()
+				return attempt.Err()
+			}
+			return nil
+		}}, nil
+	})
+	done := make(chan error, 1)
+	go func() { done <- service.Run(ctx) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	await := func(want time.Duration) {
+		t.Helper()
+		select {
+		case got := <-started:
+			if got != want {
+				t.Fatalf("attempt budget = %v, want %v", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	service.RequestMachine("dir", short, "node")
+	await(short.ReconciliationTimeout)
+	service.RequestMachine("dir", long, "node")
+	service.RequestMachine("dir", short, "node")
+	close(queued)
+	await(long.ReconciliationTimeout)
+}
+
+func TestFreshRequestConsumesDelayedRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		attempts := 0
+		service := NewBackgroundService(func(string, vmdconfig.VMDConfig) (StartupRuntime, error) {
+			return StartupRuntime{ReconcileMachine: func(context.Context, string) error {
+				attempts++
+				if attempts == 1 {
+					return errors.New("runtime unavailable")
+				}
+				return nil
+			}}, nil
+		})
+		stopped := make(chan error, 1)
+		go func() { stopped <- service.Run(ctx) }()
+		defer func() {
+			cancel()
+			if err := <-stopped; err != nil {
+				t.Error(err)
+			}
+		}()
+		service.RequestMachine("dir", vmdconfig.Default(), "node")
+		synctest.Wait()
+		if retries := service.MachineRetryCounts("dir"); retries["node"] != 1 || len(service.MachineRetryCounts("other")) != 0 {
+			t.Fatalf("retry counts during backoff: %v", retries)
+		}
+		if attempts != 1 {
+			t.Fatal("unexpected attempt count before backoff elapsed")
+		}
+		service.RequestMachine("dir", vmdconfig.Default(), "node")
+		synctest.Wait()
+		if attempts != 2 {
+			t.Fatalf("fresh request waited behind retry timer: attempts=%d", attempts)
+		}
+		if retries := service.MachineRetryCounts("dir"); len(retries) != 0 {
+			t.Fatalf("successful retry retained failures: %v", retries)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if attempts != 2 {
+			t.Fatalf("stale timer duplicated completed work: attempts=%d", attempts)
+		}
+	})
 }

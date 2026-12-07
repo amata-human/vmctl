@@ -36,23 +36,24 @@ network, SSH, Packer, or other third-party I/O. Stateful external operations
 must be idempotent, safely compensable, or diagnosably incomplete so retry can
 converge.
 
-Every public `MachineService` mutation holds one owner-only, per-machine
-operation claim from canonical-ID resolution through external effects and the
-final catalog update. Commands and BMC handlers share an in-process claim.
-An owner-only
-state-directory `flock` also preserves exclusion with explicitly privileged
+Machine lifecycle operations hold one owner-only, per-machine claim across
+physical effects and the corresponding catalog updates. Commands and BMC
+handlers share an in-process claim. An owner-only state-directory `flock` also preserves exclusion with explicitly privileged
 commands running in a separate process. Process exit releases the kernel claim;
 the empty lock file remains so the same machine ID always selects the same
 inode. Claims for different machines are independent, and composite operations
 such as restart and network link changes retain one claim across all of their phases.
-Daemon force-stop and forced-restart requests cancel graceful control waits for
-the same canonical machine before waiting for this claim. They acquire the
-claim normally after the predecessor finishes bounded finalization. Different
-machines remain independent, and an external process holding the compatibility
-file claim is not preempted by this in-process coordination.
-If a force client disconnects before accepting its operation, the earlier
-accepted boot intent remains durable. Cancellation of a waiter does not itself
-cancel machine intent. A newer accepted stop cancels it explicitly.
+
+`vm kill` and BMC `ForceOff` record stopped as the desired state and cancel
+the pending boot before waiting for the machine claim. BMC `ForceRestart`
+reserves a forced reboot. In the daemon, each accepted override wakes the
+target's graceful shutdown observation and schedules exact reconciliation.
+An in-flight QMP command keeps its normal deadline. The shutdown owner checks
+the current generation after the command returns and force-stops a guest that
+is still alive. Other machines continue independently. A successful
+`vm kill` means the machine is stopped. A BMC response acknowledges acceptance,
+and the power-operation query reports completion.
+
 Runtime reconciliation shares this claim, re-resolves the machine after entry,
 and holds it across observation, cleanup, and the saved-state update so it
 cannot mix observations from one runtime generation with another generation's

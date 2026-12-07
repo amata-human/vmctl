@@ -85,7 +85,7 @@ trap - EXIT
 cat >/srv/tftp/boot.ipxe <<IPXE
 #!ipxe
 dhcp
-kernel http://${PXE_SERVER}/vmlinuz initrd=initrd ip=dhcp url=http://${PXE_SERVER}/ubuntu-26.04-live-server-amd64.iso autoinstall ds=nocloud-net;s=http://${PXE_SERVER}/autoinstall/
+kernel http://${PXE_SERVER}/vmlinuz initrd=initrd ip=dhcp url=http://${PXE_SERVER}/ubuntu-26.04-live-server-arm64.iso autoinstall ds=nocloud-net;s=http://${PXE_SERVER}/autoinstall/
 initrd http://${PXE_SERVER}/initrd
 boot
 IPXE

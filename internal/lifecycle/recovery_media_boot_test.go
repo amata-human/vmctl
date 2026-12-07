@@ -5,10 +5,14 @@ package lifecycle
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NVIDIA/vmctl/internal/backend"
 	"github.com/NVIDIA/vmctl/internal/bootselection"
@@ -447,6 +451,88 @@ func TestBootRecoveryRechecksIdentityAfterResume(t *testing.T) {
 				}
 			} else if saved.State != domain.MachineRunning || saved.BootIntent != nil || saved.BootSetting != nil {
 				t.Fatalf("valid resumed process did not complete: %+v", saved)
+			}
+		})
+	}
+}
+
+func TestRecoverAcknowledgesOnlyBootReservation(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		t.Run(fmt.Sprintf("legacy=%v", legacy), func(t *testing.T) {
+			ctx := t.Context()
+			dir := t.TempDir()
+			store := state.MustNew(dir)
+			t.Cleanup(func() {
+				if err := store.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			m := domain.Machine{ID: "target", Name: "target", State: domain.MachineStopped}
+			if err := store.Add(ctx, m); err != nil {
+				t.Fatal(err)
+			}
+			op := domain.PowerOperation{ID: "restart", Action: domain.PowerActionForceRestart, Status: domain.PowerOperationAccepted, SourceBMCMachineID: m.ID, TargetMachineID: m.ID, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+			if err := store.AddPowerOperation(ctx, op); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.Update(ctx, m.ID, func(current *domain.Machine) error {
+				current.DesiredState = domain.MachineRunning
+				current.BootIntent = &domain.BootIntent{ID: op.ID, PowerOperationID: op.ID, Force: true, Lifetime: domain.BootOnce, Option: domain.BootOption{Source: domain.BootDisk}, Accelerator: "auto"}
+				current.Runtime = &domain.Runtime{Generation: "replacement", Phase: domain.RuntimeLaunching, PIDFile: "/runtime/qemu.pid", QMPPath: "/runtime/qmp.sock"}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			owned, err := store.MachineDesiredRevision(ctx, m.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.Update(ctx, m.ID, func(current *domain.Machine) error { current.DesiredState = domain.MachineFrozen; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			failure := errors.New("interrupted completion")
+			provider := &durableBootBackend{execution: backend.BootExecuting}
+			first := NewMachineService(&bootCommitFailureStore{Store: store, fail: true, failure: failure}, nil, provider, nil)
+			if err := first.Recover(ctx, m.ID); !errors.Is(err, failure) {
+				t.Fatalf("first recovery: %v", err)
+			}
+			if err := store.Close(); err != nil {
+				t.Fatal(err)
+			}
+			db, err := sql.Open("sqlite", filepath.Join(dir, "state.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := db.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			if legacy {
+				// Migration 72 leaves pre-existing reservations without an admission revision.
+				if _, err := db.ExecContext(ctx, "UPDATE machine_boot_intents SET reconcile_revision=NULL"); err != nil {
+					t.Fatal(err)
+				}
+				owned = 0
+			}
+			store = state.MustNew(dir)
+			if err := NewMachineService(store, nil, provider, nil).Recover(ctx, m.ID); err != nil {
+				t.Fatal(err)
+			}
+			var ack, desired int64
+			if err := db.QueryRowContext(ctx, "SELECT reconciled_revision,desired_revision FROM machines WHERE id=?", m.ID).Scan(&ack, &desired); err != nil {
+				t.Fatal(err)
+			}
+			saved, err := store.Resolve(ctx, m.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			finished, err := store.PowerOperation(ctx, op.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ack != owned || desired <= ack || saved.DesiredState != domain.MachineFrozen || saved.LastObservedState != domain.MachineRunning || saved.LastReconciledAt == nil || finished.Status != domain.PowerOperationSucceeded {
+				t.Fatalf("after recovery: ack=%d want=%d desired revision=%d desired=%s observed=%s timestamp=%v operation=%s", ack, owned, desired, saved.DesiredState, saved.LastObservedState, saved.LastReconciledAt, finished.Status)
 			}
 		})
 	}

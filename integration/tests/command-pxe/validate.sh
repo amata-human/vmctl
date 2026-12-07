@@ -6,6 +6,10 @@ set -euo pipefail
 
 : "${VM_INTEGRATION_STATE_DIR:?VM_INTEGRATION_STATE_DIR is required}"
 readonly TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+fixture_dir=$TEST_DIR
+if [[ "$(uname -m)" == aarch64 ]]; then
+  fixture_dir="$VM_INTEGRATION_STATE_DIR/command-pxe-arm64"
+fi
 readonly VM_BINARY="${VM_INTEGRATION_VM_BINARY:-/usr/local/bin/vm}"
 readonly SYSTEM_URL='https://10.78.0.3/redfish/v1/Systems/1'
 readonly RESET_URL="$SYSTEM_URL/Actions/ComputerSystem.Reset"
@@ -67,12 +71,14 @@ wait_for_installed_boot() {
 }
 
 installer_request_count() {
-  vm_with_timeout 45 shell tower -- sudo awk \
-    '$7 == "/ubuntu-26.04-live-server-amd64.iso" { count++ } END { print count + 0 }' \
+  local arch=amd64
+  if [[ "$(uname -m)" == aarch64 ]]; then arch=arm64; fi
+  vm_with_timeout 45 shell tower -- sudo awk -v iso="/ubuntu-26.04-live-server-$arch.iso" \
+    '$7 == iso { count++ } END { print count + 0 }' \
     /var/log/nginx/access.log
 }
 
-vm_with_timeout 45 stack ps -f "$TEST_DIR/vm.yaml"
+vm_with_timeout 45 stack ps -f "$fixture_dir/vm.yaml"
 if vm_with_timeout 45 shell target -- test -e /etc/command-pxe-image; then
   printf 'target already contains the network-installed marker before Redfish PXE is armed\n' >&2
   exit 1
@@ -81,10 +87,15 @@ initial_boot=$(vm_with_timeout 45 shell target -- cat /proc/sys/kernel/random/bo
 [[ -n "$initial_boot" ]] || { printf 'target returned an empty initial disk boot ID\n' >&2; exit 1; }
 printf 'command-pxe: target initially booted from its existing disk\n'
 
-expect_redfish_status 'PXE one-shot override' PATCH "$SYSTEM_URL" \
-  '{"Boot":{"BootSourceOverrideEnabled":"Once","BootSourceOverrideTarget":"Pxe"}}' 204
-expect_redfish_status 'installer restart' POST "$RESET_URL" \
-  '{"ResetType":"ForceRestart"}' 204
+if [[ "${VM_INTEGRATION_PXE_POWER_POLLING:-0}" == 1 ]]; then
+  # shellcheck source=validate-power-polling.sh
+  ( source "$TEST_DIR/validate-power-polling.sh" )
+else
+  expect_redfish_status 'PXE one-shot override' PATCH "$SYSTEM_URL" \
+    '{"Boot":{"BootSourceOverrideEnabled":"Once","BootSourceOverrideTarget":"Pxe"}}' 204
+  expect_redfish_status 'installer restart' POST "$RESET_URL" \
+    '{"ResetType":"ForceRestart"}' 204
+fi
 installed_boot=$(wait_for_installed_boot "$initial_boot" 3600 'the PXE-installed image')
 requests_after_install=$(installer_request_count)
 if (( requests_after_install < 1 )); then

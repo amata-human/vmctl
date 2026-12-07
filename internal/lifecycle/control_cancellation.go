@@ -68,6 +68,9 @@ func (s MachineService) withMachineControlContext(ctx context.Context, target st
 // accepted stop/delete or supersession calls this cancellation boundary.
 func (s MachineService) clearRestartIntent(ctx context.Context, machineID string, relinquishShutdown bool) (domain.Machine, error) {
 	return s.transitions.Store.Update(ctx, machineID, func(current *domain.Machine) error {
+		if !relinquishShutdown {
+			current.DesiredState = domain.MachineStopped
+		}
 		return applyBoot(current, bootEvent{Kind: bootIntentCancelled, RelinquishShutdown: relinquishShutdown})
 	})
 }

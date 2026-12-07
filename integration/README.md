@@ -38,6 +38,12 @@ The default cases are:
 | `network-pairing` | Pair independent state directories and carry guest traffic over WireGuard/VXLAN. |
 | `devices` | Use `devices/simple` to verify native PCI interrupts, acknowledgement, local/TCP pairing and restart. |
 
+Set `VM_INTEGRATION_PXE_POWER_POLLING=1` when running `command-pxe` to
+exercise the 21-machine ForceOff → one-shot PXE → On regression. This variant
+starts 18 additional one-vCPU, 512 MiB peers. It polls `vm ps --all` every
+two seconds and BMC power state every five seconds, checks both power operations,
+and requires a PXE request at the tower before accessing the target again.
+
 Each case runs in its own CI job and uses
 `integration/.state/<run-id>/<test>/` for VM state. The suite requires
 vhost-vsock and TUN devices. It uses KVM when the host exposes a usable device

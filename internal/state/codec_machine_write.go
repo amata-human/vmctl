@@ -26,15 +26,19 @@ func insertMachine(ctx context.Context, r sqlRunner, machine domain.Machine) err
 
 // insertMachineRow writes only the machines row; child tables hold the rest.
 func insertMachineRow(ctx context.Context, r sqlRunner, machine domain.Machine) error {
-	_, err := r.ExecContext(ctx, `INSERT INTO machines (`+machineColumns+`) VALUES (
-?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	desired := machine.DesiredState
+	if desired == "" {
+		desired = machine.State
+	}
+	_, err := r.ExecContext(ctx, `INSERT INTO machines (`+machineColumns+`, desired_state) VALUES (
+?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		machine.ID, machine.Name, machine.Image, nullString(machine.BackingImageID), machine.BackingImageHash,
 		machine.DiskPath, machine.Arch, machine.BoardType,
 		machine.MachineType, machine.CPUModel, machine.SMBIOSManufacturer, machine.SMBIOSProduct, machine.SMBIOSSerial, machine.NICModel,
 		machine.Firmware, machine.CPUs, machine.MemoryMiB,
 		boolInt(machine.AllowEgress), boolInt(machine.BootOnceNetwork),
 		machine.VsockCID, machine.SSHUser, string(machine.State), formatTime(machine.CreatedAt), machine.Stack,
-		machine.ConfigDrivePath,
+		machine.ConfigDrivePath, nullString(string(desired)),
 	)
 	if err != nil {
 		return err
@@ -63,14 +67,14 @@ name = ?, image = ?, backing_image_id = ?, backing_image_hash = ?, disk_path = ?
 arch = ?, board_type = ?, machine_type = ?, cpu_model = ?, smbios_manufacturer = ?, smbios_product = ?, smbios_serial = ?, nic_model = ?, firmware = ?, cpus = ?,
 memory_mib = ?, allow_egress = ?, boot_once_network = ?, vsock_cid = ?,
 ssh_user = ?, state = ?, created_at = ?,
-stack = ?, config_drive_path = ?
+stack = ?, config_drive_path = ?, force_stop_id = ?, desired_state = COALESCE(NULLIF(?,''),desired_state,NULLIF(state,''))
 WHERE id = ?`,
 		machine.Name, machine.Image, nullString(machine.BackingImageID), machine.BackingImageHash,
 		machine.DiskPath, machine.Arch, machine.BoardType, machine.MachineType, machine.CPUModel, machine.SMBIOSManufacturer, machine.SMBIOSProduct, machine.SMBIOSSerial, machine.NICModel,
 		machine.Firmware, machine.CPUs, machine.MemoryMiB,
 		boolInt(machine.AllowEgress), boolInt(machine.BootOnceNetwork), machine.VsockCID,
 		machine.SSHUser, string(machine.State), formatTime(machine.CreatedAt), machine.Stack,
-		machine.ConfigDrivePath, machine.ID,
+		machine.ConfigDrivePath, nullString(machine.ForceStopID), machine.DesiredState, machine.ID,
 	)
 	if err != nil {
 		return err

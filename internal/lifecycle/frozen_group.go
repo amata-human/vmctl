@@ -68,6 +68,11 @@ func (s MachineService) RestoreFrozen(ctx context.Context, target, execution, ac
 
 type heldMachineClaimsKey struct{}
 
+func machineClaimHeld(ctx context.Context, id string) bool {
+	held, _ := ctx.Value(heldMachineClaimsKey{}).(map[string]bool)
+	return held[id]
+}
+
 // WithMachineClaims holds a group through registration, paused loading and
 // resume. Only this package can mint the context proof used for nested calls.
 func (s MachineService) WithMachineClaims(ctx context.Context, ids []string, action func(context.Context) error) (resultErr error) {

@@ -15,6 +15,13 @@ not part of the core compatibility promise.
 
 ### Added
 
+- `vm wait <machine> --observed <state>` returns a settled matching observation
+  immediately or waits for a matching reconcile. Use `--operation <id>` to
+  wait for a specific power request to reach a terminal state.
+
+- `vm ps [machine]` shows desired state, last known state, and reconciliation age alongside status. CLI and BMC reads leave active reconciliation alone. Independent machines can reconcile during the same sweep. `vm kill` and BMC force requests wake the target’s graceful shutdown wait. A pending force-stop survives daemon restart. Machine inspect joins active work for its target up to the reconciliation timeout. Use `vm inspect --no-wait` to read the committed snapshot immediately. `vm ps` shows consecutive reconcile failures while a machine is retrying.
+- `vm-bmc-virsh reset` acknowledges accepted requests on a terminal. Use `--verbose` for acknowledgement in redirected output.
+
 - Device packages can declare I²C targets on BlueField-3 BMC buses 0–15 and
   handle synchronous transfers, including repeated START reads. Stack planning
   and direct launches reject unsupported boards, invalid placement, and address

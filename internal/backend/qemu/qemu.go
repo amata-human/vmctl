@@ -606,6 +606,9 @@ func (b *Backend) transition(ctx context.Context, machine domain.Machine, desire
 	defer cancelObserve()
 	observed, observeErr := observedRuntimeState(observeCtx, client, target)
 	if observeErr == nil && observed == desired {
+		if desired == toolqemu.RuntimeStopped {
+			return b.CleanupExitedRuntime(observeCtx, machine)
+		}
 		return nil
 	}
 	primary := controlDiagnostic(machine, mutationErr, ctx)
@@ -613,6 +616,20 @@ func (b *Backend) transition(ctx context.Context, machine domain.Machine, desire
 		return diagnostic.WithRelated(primary, observeErr)
 	}
 	return primary
+}
+
+func (b *Backend) CleanupExitedRuntime(ctx context.Context, machine domain.Machine) error {
+	cleaner, ok := b.tool().(interface {
+		CleanupExitedRuntime(context.Context, toolqemu.Target) error
+	})
+	if !ok {
+		return nil
+	}
+	target, err := runtimeTarget(machine)
+	if err != nil {
+		return err
+	}
+	return cleaner.CleanupExitedRuntime(ctx, target)
 }
 
 func observedRuntimeState(ctx context.Context, client toolqemu.Client, target toolqemu.Target) (toolqemu.RuntimeState, error) {

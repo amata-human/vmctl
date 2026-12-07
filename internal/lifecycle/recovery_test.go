@@ -598,3 +598,59 @@ func TestReconcileContinuesAcrossFailedMachinesAndPhases(t *testing.T) {
 		}
 	}
 }
+
+func TestForcePreemptsOnlyTargetRecoveryClaim(t *testing.T) {
+	store := state.MustNew(t.TempDir())
+	machine := domain.Machine{ID: "machine-a", Name: "node", State: domain.MachineStopped}
+	if err := store.Add(t.Context(), machine); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	recovery := newMachineRecovery(store, nil)
+	entered := make(chan context.Context, 1)
+	finished := make(chan error, 1)
+	go func() {
+		finished <- recovery.withMachineOperationClaim(ctx, machine.ID, func(work context.Context) error {
+			entered <- work
+			<-work.Done()
+			return work.Err()
+		})
+	}()
+	var work context.Context
+	select {
+	case work = <-entered:
+	case err := <-finished:
+		t.Fatalf("recovery exited early: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	_, otherDone, err := store.MachineControlContext(ctx, "machine-b", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer otherDone()
+	if work.Err() != nil {
+		t.Fatal("unrelated force interrupted recovery")
+	}
+	_, done, err := store.MachineControlContext(ctx, machine.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	select {
+	case err := <-finished:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	saved, err := store.MachineByID(ctx, machine.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.LastReconciledAt != nil {
+		t.Fatal("interrupted recovery stamped completion")
+	}
+}

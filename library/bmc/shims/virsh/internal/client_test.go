@@ -230,35 +230,46 @@ func TestClientTranslatesDaemonStateForBMCMock(t *testing.T) {
 }
 
 func TestClientSendsMappedPowerAction(t *testing.T) {
-	clientConnection, serverConnection := net.Pipe()
-	serverErrors := make(chan error, 1)
-	go func() {
-		var returnErr error
-		defer func() { serverErrors <- errors.Join(returnErr, serverConnection.Close()) }()
-		var request powerRequest
-		if err := json.NewDecoder(serverConnection).Decode(&request); err != nil {
-			returnErr = err
-			return
-		}
-		if request.Operation != "apply" || request.Action != "ForceRestart" {
-			returnErr = &unexpectedRequestError{request: request}
-			return
-		}
-		if err := json.NewEncoder(serverConnection).Encode(powerResponse{PowerState: "on"}); err != nil {
-			returnErr = err
-			return
-		}
-	}()
-	client := Client{Dialer: pipeDialer{connection: clientConnection}, Deadline: time.Second}
-	stdout, err := client.Run(t.Context(), []string{"reset", PowerTargetDomain})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stdout != "" {
-		t.Fatalf("stdout = %q", stdout)
-	}
-	if err := <-serverErrors; err != nil {
-		t.Fatal(err)
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"script", []string{"reset", PowerTargetDomain}, ""},
+		{"receipt", []string{"reset", "--verbose", PowerTargetDomain}, "Reset request accepted for power-target.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clientConnection, serverConnection := net.Pipe()
+			serverErrors := make(chan error, 1)
+			go func() {
+				var returnErr error
+				defer func() { serverErrors <- errors.Join(returnErr, serverConnection.Close()) }()
+				var request powerRequest
+				if err := json.NewDecoder(serverConnection).Decode(&request); err != nil {
+					returnErr = err
+					return
+				}
+				if request.Operation != "apply" || request.Action != "ForceRestart" {
+					returnErr = &unexpectedRequestError{request: request}
+					return
+				}
+				if err := json.NewEncoder(serverConnection).Encode(powerResponse{PowerState: "on"}); err != nil {
+					returnErr = err
+					return
+				}
+			}()
+			client := Client{Dialer: pipeDialer{connection: clientConnection}, Deadline: time.Second}
+			stdout, err := client.Run(t.Context(), tc.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stdout != tc.want {
+				t.Fatalf("stdout = %q", stdout)
+			}
+			if err := <-serverErrors; err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

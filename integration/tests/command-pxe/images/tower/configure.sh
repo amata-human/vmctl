@@ -89,6 +89,18 @@ NFTABLES
 nft -c -f /etc/nftables.conf
 systemctl restart nftables
 
+boot_file=boot.ipxe
+if [ "$(uname -m)" = aarch64 ]; then
+  boot_file=grubnetaa64.efi
+  install -d /srv/tftp/grub
+  cat >/srv/tftp/grub/grub.cfg <<GRUB
+set timeout=0
+menuentry 'Install Ubuntu arm64' {
+  linux (http,$PXE_SERVER)/vmlinuz console=ttyAMA0 ip=dhcp url=http://$PXE_SERVER/ubuntu-26.04-live-server-arm64.iso cloud-config-url=/dev/null autoinstall ds=nocloud-net\;s=http://$PXE_SERVER/autoinstall/
+  initrd (http,$PXE_SERVER)/initrd
+}
+GRUB
+fi
 boot_script=/srv/tftp/boot.ipxe
 if ! grep -Fq 'console=ttyS0,115200n8' "$boot_script"; then
   sed -i '/^kernel / s/ autoinstall / console=ttyS0,115200n8 autoinstall /' "$boot_script"
@@ -113,7 +125,7 @@ dhcp-range=$DHCP_RANGE_START,$DHCP_RANGE_END,$DHCP_NETMASK,12h
 dhcp-host=02:00:00:78:00:03,10.78.0.3
 dhcp-option=option:router,$PXE_SERVER
 dhcp-option=option:dns-server,$PXE_SERVER
-dhcp-boot=boot.ipxe,command-pxe-tower,$PXE_SERVER
+dhcp-boot=$boot_file,command-pxe-tower,$PXE_SERVER
 DNSMASQ
 
 autoinstall=/srv/http/autoinstall/user-data

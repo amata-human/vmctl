@@ -5,10 +5,15 @@ package app
 
 import (
 	"context"
+	"time"
+
+	"github.com/NVIDIA/vmctl/internal/diagnostic"
 
 	"github.com/NVIDIA/vmctl/internal/domain"
 	"github.com/NVIDIA/vmctl/internal/lifecycle"
 )
+
+type WaitMachine func(ctx context.Context, target, observed, operation string) (domain.MachineWaitResult, error)
 
 type InspectMachine func(context.Context, MachineTargetRequest) (MachineResponse, error)
 type PublishMachinePort func(context.Context, PublishMachinePortRequest) (MachinePublicationResponse, error)
@@ -53,6 +58,20 @@ func (s machineApplication) inspect(ctx context.Context, request MachineTargetRe
 	machine, err := s.config.ResolveMachine(ctx, request.Target)
 	if err != nil {
 		return MachineResponse{}, err
+	}
+	if s.config.ActiveMachineDone != nil {
+		if done := s.config.ActiveMachineDone(machine.ID); done != nil {
+			timer := time.NewTimer(s.config.VMDConfig.ReconciliationTimeout)
+			defer timer.Stop()
+			select {
+			case <-ctx.Done():
+				return MachineResponse{}, ctx.Err()
+			case <-timer.C:
+				return MachineResponse{}, &diagnostic.Error{Code: diagnostic.CodeTimeout, Summary: "timed out waiting for machine reconciliation", Fields: []diagnostic.Field{{Label: "machine", Value: machine.ID}}, Hint: "use vm inspect --no-wait to read the last committed snapshot", Cause: context.DeadlineExceeded}
+			case <-done:
+				return s.inspectExact(ctx, MachineTargetRequest{Target: machine.ID})
+			}
+		}
 	}
 	return MachineResponse{Machine: machine}, nil
 }

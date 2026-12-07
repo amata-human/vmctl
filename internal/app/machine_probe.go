@@ -5,10 +5,11 @@ package app
 
 import (
 	"context"
+	"github.com/NVIDIA/vmctl/internal/diagnostic"
 	"github.com/NVIDIA/vmctl/internal/identity"
 
 	toolssh "github.com/NVIDIA/vmctl/internal/clients/ssh"
-	"github.com/NVIDIA/vmctl/internal/diagnostic"
+
 	"github.com/NVIDIA/vmctl/internal/domain"
 	"github.com/NVIDIA/vmctl/internal/probe"
 	"github.com/NVIDIA/vmctl/internal/readiness"
@@ -70,22 +71,6 @@ func newProbeRunner(dialer readiness.Dialer, stateDir string, strictHostKeys boo
 }
 
 func saveProbeObservation(ctx context.Context, store *state.Store, target string, observation domain.ProbeObservation) error {
-	_, err := store.Update(ctx, target, func(machine *domain.Machine) error {
-		if machine.Runtime == nil || observation.BootID != machine.Runtime.BootID {
-			return &diagnostic.Error{
-				Code: diagnostic.CodeConflict, Summary: "probe result is stale",
-				Fields: []diagnostic.Field{{Label: "machine", Value: machine.Name}, {Label: "probe", Value: observation.Kind}, {Label: "reason", Value: "machine runtime changed during the probe"}},
-				Hint:   "run the probe again",
-			}
-		}
-		copy := observation
-		copy.Detail = probe.BoundDetail(copy.Detail)
-		if observation.Kind == "health" {
-			machine.HealthObservation = &copy
-		} else {
-			machine.ReadinessObservation = &copy
-		}
-		return nil
-	})
-	return err
+	observation.Detail = probe.BoundDetail(observation.Detail)
+	return store.SaveProbeObservation(ctx, target, observation)
 }

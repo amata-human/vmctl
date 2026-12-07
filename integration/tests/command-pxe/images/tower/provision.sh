@@ -9,6 +9,10 @@ export DEBIAN_FRONTEND=noninteractive
 cloud-init status --wait
 apt-get update
 apt-get install -y --no-install-recommends dnsmasq nftables
+if [[ "$(uname -m)" == aarch64 ]]; then
+  apt-get install -y --no-install-recommends grub-efi-arm64-signed
+  install -m 0644 /usr/lib/grub/arm64-efi-signed/grubnetaa64.efi.signed /srv/tftp/grubnetaa64.efi
+fi
 printf '%s\n' 'net.ipv4.ip_forward=1' >/etc/sysctl.d/90-command-pxe-gateway.conf
 install -d -m 0755 /usr/local/libexec/vm-library/command--pxe
 install -m 0755 /tmp/command-pxe-configure \

@@ -19,26 +19,18 @@ import (
 )
 
 func TestBackgroundServiceDoesNotStarvePendingDirectory(t *testing.T) {
-	for _, retry := range []bool{false, true} {
-		t.Run(map[bool]string{false: "new sweep", true: "preempted sweep"}[retry], func(t *testing.T) {
-			service := NewBackgroundService(nil)
-			config := vmdconfig.Default()
-			service.Request("/state/a", config)
-			service.Request("/state/b", config)
-			first, ok := service.take(nil)
-			if !ok || first.directory != "/state/a" {
-				t.Fatalf("first sweep = %v, present = %t", first, ok)
-			}
-			if retry {
-				service.requeue(first)
-			} else {
-				service.Request("/state/a", config)
-			}
-			second, ok := service.take(nil)
-			if !ok || second.directory != "/state/b" {
-				t.Fatalf("next sweep = %v, present = %t; want already-pending b", second, ok)
-			}
-		})
+	service := NewBackgroundService(nil)
+	config := vmdconfig.Default()
+	service.Request("/state/a", config)
+	service.Request("/state/b", config)
+	first, ok := service.take()
+	if !ok || first.directory != "/state/a" {
+		t.Fatalf("first sweep = %v, present = %t", first, ok)
+	}
+	service.Request("/state/a", config)
+	second, ok := service.take()
+	if !ok || second.directory != "/state/b" {
+		t.Fatalf("next sweep = %v, present = %t; want already-pending b", second, ok)
 	}
 }
 
@@ -83,11 +75,15 @@ func TestBackgroundServiceCoalescesQueuedRequestsByStateDirectory(t *testing.T) 
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if !reflect.DeepEqual(opened, []string{"/state/b", "/state/a"}) {
-		t.Fatalf("opened directories = %#v", opened)
+	want := map[string]vmdconfig.VMDConfig{"/state/b": first, "/state/a": second}
+	if len(opened) != len(want) {
+		t.Fatalf("opened directories = %v", opened)
 	}
-	if len(received) != 2 || received[0] != first || received[1] != second {
-		t.Fatalf("received configurations = %#v", received)
+	for i, dir := range opened {
+		if received[i] != want[dir] {
+			t.Fatalf("unexpected configuration for %s", dir)
+		}
+		delete(want, dir)
 	}
 	if closed != 2 {
 		t.Fatalf("closed runtimes = %d, want 2", closed)
@@ -148,7 +144,7 @@ func TestBackgroundServiceCoalescesSignalsWhileDirectoryIsRunning(t *testing.T) 
 func TestBackgroundServiceCoalescesExactMachineRequests(t *testing.T) {
 	first := vmdconfig.Default()
 	second := first
-	second.ReconciliationTimeout = 47 * time.Millisecond
+	second.ReconciliationTimeout = 47 * time.Second
 	var mu sync.Mutex
 	var machines []string
 	configs := make(map[string]vmdconfig.VMDConfig)
@@ -236,54 +232,25 @@ func testBackgroundExactIsolation(t *testing.T, secondDirectory string) {
 	}
 }
 
-func TestBackgroundExactRequestsRunBeforeQueuedFullRequest(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	fullRuns := 0
-	var machines []string
-	var mu sync.Mutex
-	service := NewBackgroundService(func(string, vmdconfig.VMDConfig) (StartupRuntime, error) {
-		return StartupRuntime{
-			Reconcile: func(context.Context) error {
-				fullRuns++
-				cancel()
-				return nil
-			},
-			ReconcileMachine: func(_ context.Context, machineID string) error {
-				mu.Lock()
-				machines = append(machines, machineID)
-				mu.Unlock()
-				return nil
-			},
-		}, nil
-	})
-	config := vmdconfig.Default()
-	service.RequestMachine("/state/z-project", config, "machine-a")
-	service.RequestMachine("/state/z-project", config, "machine-b")
-	service.Request("/state/a-project", config)
-	if err := service.Run(ctx); err != nil {
-		t.Fatal(err)
-	}
-	sort.Strings(machines)
-	if fullRuns != 1 || !reflect.DeepEqual(machines, []string{"machine-a", "machine-b"}) {
-		t.Fatalf("reconciliation runs = full %d, machines %#v", fullRuns, machines)
-	}
-}
-
-func TestBackgroundExactRequestPreemptsRunningFullReconciliation(t *testing.T) {
-	fullStarted := make(chan struct{})
+func TestBackgroundExactRequestRunsDuringDirectoryMaintenance(t *testing.T) {
+	fullStarted := make(chan context.Context, 1)
+	release := make(chan struct{})
 	exactStarted := make(chan struct{})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	service := NewBackgroundService(func(string, vmdconfig.VMDConfig) (StartupRuntime, error) {
 		return StartupRuntime{
 			Reconcile: func(ctx context.Context) error {
-				close(fullStarted)
-				<-ctx.Done()
-				return ctx.Err()
+				fullStarted <- ctx
+				select {
+				case <-release:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
 			},
 			ReconcileMachine: func(context.Context, string) error {
 				close(exactStarted)
-				cancel()
 				return nil
 			},
 		}, nil
@@ -291,17 +258,23 @@ func TestBackgroundExactRequestPreemptsRunningFullReconciliation(t *testing.T) {
 	service.Request("/state/a-project", vmdconfig.Default())
 	done := make(chan error, 1)
 	go func() { done <- service.Run(ctx) }()
+	var active context.Context
 	select {
-	case <-fullStarted:
+	case active = <-fullStarted:
 	case <-time.After(5 * time.Second):
 		t.Fatal("full reconciliation did not start")
 	}
-	service.RequestMachine("/state/z-project", vmdconfig.Default(), "machine-a")
+	service.RequestMachine("/state/a-project", vmdconfig.Default(), "machine-a")
 	select {
 	case <-exactStarted:
 	case <-time.After(5 * time.Second):
-		t.Fatal("exact recovery did not preempt full reconciliation")
+		t.Fatal("exact recovery waited behind directory maintenance")
 	}
+	if active.Err() != nil {
+		t.Fatal("exact request canceled active sweep")
+	}
+	close(release)
+	cancel()
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -351,61 +324,6 @@ func TestBackgroundServiceDoesNotWarnWhenDaemonCancellationStopsReconciliation(t
 	}
 }
 
-func TestForegroundRequestPreemptsAndRequeuesBackgroundReconciliation(t *testing.T) {
-	priority := NewBackgroundPriority(10 * time.Millisecond)
-	firstStarted := make(chan struct{})
-	secondStarted := make(chan struct{})
-	var mu sync.Mutex
-	runs := 0
-	service := NewBackgroundService(func(string, vmdconfig.VMDConfig) (StartupRuntime, error) {
-		return StartupRuntime{Reconcile: func(ctx context.Context) error {
-			mu.Lock()
-			runs++
-			current := runs
-			mu.Unlock()
-			if current == 1 {
-				close(firstStarted)
-				<-ctx.Done()
-				return ctx.Err()
-			}
-			close(secondStarted)
-			return nil
-		}}, nil
-	}, priority)
-	var output bytes.Buffer
-	logger, err := logging.New(&output, logging.LevelWarn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(logging.WithLogger(t.Context(), logger))
-	service.Request("/state/project", vmdconfig.Default())
-	done := make(chan error, 1)
-	go func() { done <- service.Run(ctx) }()
-	select {
-	case <-firstStarted:
-	case <-time.After(5 * time.Second):
-		t.Fatal("first reconciliation did not start")
-	}
-	priority.NotifyForeground("/state/project")
-	select {
-	case <-secondStarted:
-	case <-time.After(5 * time.Second):
-		t.Fatal("preempted reconciliation was not retried")
-	}
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if runs != 2 {
-		t.Fatalf("reconciliation runs = %d, want 2", runs)
-	}
-	if output.Len() != 0 {
-		t.Fatalf("preemption log = %q, want no warning", output.String())
-	}
-}
-
 func TestBackgroundRequestRetriesObservationWithoutAnotherNotification(t *testing.T) {
 	var output bytes.Buffer
 	logger, err := logging.New(&output, logging.LevelWarn)
@@ -414,7 +332,8 @@ func TestBackgroundRequestRetriesObservationWithoutAnotherNotification(t *testin
 	}
 	ctx, cancel := context.WithTimeout(logging.WithLogger(t.Context(), logger), 5*time.Second)
 	defer cancel()
-	attempts, closed, released := 0, 0, 0
+	finished := make(chan struct{})
+	attempts, closed := 0, 0
 	service := NewBackgroundService(func(string, vmdconfig.VMDConfig) (StartupRuntime, error) {
 		return StartupRuntime{
 			ReconcileMachine: func(context.Context, string) error {
@@ -424,12 +343,28 @@ func TestBackgroundRequestRetriesObservationWithoutAnotherNotification(t *testin
 				}
 				return nil
 			},
-			Close: func() error { closed++; return nil },
+			Close: func() error {
+				closed++
+				if closed == 3 {
+					close(finished)
+				}
+				return nil
+			},
 		}, nil
 	})
-	service.runRequest(ctx, ctx, backgroundRequest{directory: "/state/project", machineID: "target", config: vmdconfig.Default()}, func() { released++ })
-	if attempts != 3 || closed != 3 || released != 1 {
-		t.Fatalf("attempts=%d closed=%d released=%d", attempts, closed, released)
+	service.RequestMachine("/state/project", vmdconfig.Default(), "target")
+	done := make(chan error, 1)
+	go func() { done <- service.Run(ctx) }()
+	select {
+	case <-finished:
+	case <-ctx.Done():
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if attempts != 3 || closed != 3 {
+		t.Fatalf("attempts=%d closed=%d", attempts, closed)
 	}
 	if bytes.Count(output.Bytes(), []byte("QMP observation transport unavailable")) != 2 || !bytes.Contains(output.Bytes(), []byte("retry_count=2")) {
 		t.Fatalf("retry log lost cause or count: %s", output.String())
@@ -444,7 +379,7 @@ func TestBackgroundDirectoryFailureYieldsWithoutRetry(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(logging.WithLogger(t.Context(), logger), time.Second)
 	defer cancel()
-	attempts, closed, released := 0, 0, 0
+	attempts, closed := 0, 0
 	service := NewBackgroundService(func(string, vmdconfig.VMDConfig) (StartupRuntime, error) {
 		return StartupRuntime{
 			Reconcile: func(context.Context) error {
@@ -454,9 +389,14 @@ func TestBackgroundDirectoryFailureYieldsWithoutRetry(t *testing.T) {
 			Close: func() error { closed++; return nil },
 		}, nil
 	})
-	service.runRequest(ctx, ctx, backgroundRequest{directory: "/state/old", config: vmdconfig.Default()}, func() { released++ })
-	if attempts != 1 || closed != 1 || released != 1 {
-		t.Fatalf("attempts=%d closed=%d released=%d; directory failure must release its pass", attempts, closed, released)
+	service.Request("/state/old", vmdconfig.Default())
+	request, ok := service.take()
+	if !ok {
+		t.Fatal("directory pass missing")
+	}
+	service.runRequest(ctx, request)
+	if attempts != 1 || closed != 1 {
+		t.Fatalf("attempts=%d closed=%d; directory failure must release its pass", attempts, closed)
 	}
 	if bytes.Count(output.Bytes(), []byte("saved state schema is invalid")) != 1 {
 		t.Fatalf("directory failure must be logged once: %s", output.String())

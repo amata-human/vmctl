@@ -42,7 +42,7 @@ func TestPowerWorkerLogsOriginalRestartFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	broker.runWorker(logging.WithLogger(t.Context(), logger), resolved, operation)
+	broker.runWorker(logging.WithLogger(t.Context(), logger), resolved, operation, false)
 	text := output.String()
 	for _, want := range []string{"level=ERROR", "BMC power operation failed", "operation_id=operation-id", "action=ForceRestart", "target_machine_id=target-id", "runtime_generation=original", "launch replacement runtime: QMP resume acknowledgement lost"} {
 		if !strings.Contains(text, want) {
@@ -84,7 +84,7 @@ func TestPowerWorkerLogsExpiredLaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	broker.runWorker(logging.WithLogger(t.Context(), logger), resolved, operation)
+	broker.runWorker(logging.WithLogger(t.Context(), logger), resolved, operation, false)
 	for _, want := range []string{"level=ERROR", "operation_id=operation-id", "runtime_phase=launching", "machine_state=stopped", "power operation exceeded its action deadline: context deadline exceeded"} {
 		if !strings.Contains(output.String(), want) {
 			t.Errorf("missing %q in %s", want, output.String())

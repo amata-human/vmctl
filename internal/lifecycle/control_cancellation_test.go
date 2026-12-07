@@ -5,7 +5,10 @@ package lifecycle
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -540,5 +543,154 @@ func TestDisconnectedGracefulControlRetainsResumedFrozenGuest(t *testing.T) {
 				t.Fatalf("resumed original guest state = %#v, want running without pending restart", machine)
 			}
 		})
+	}
+}
+
+type blockedFreezeBackend struct {
+	*waitingControlBackend
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b *blockedFreezeBackend) Freeze(ctx context.Context, _ domain.Machine) error {
+	close(b.entered)
+	select {
+	case <-b.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestLateFreezePreservesAcceptedForceRestart(t *testing.T) {
+	store, provider, _ := newWaitingControlService(t)
+	b := &blockedFreezeBackend{provider, make(chan struct{}), make(chan struct{})}
+	service := NewMachineService(store, nil, b, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := service.Freeze(ctx, "node"); done <- err }()
+	waitControlEntered(t, b.entered)
+	op := domain.PowerOperation{ID: "restart", SourceBMCMachineID: "machine-id", TargetMachineID: "machine-id", Action: domain.PowerActionForceRestart, Status: domain.PowerOperationAccepted, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	if err := store.AddPowerOperation(ctx, op); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.RequestPowerRestart(ctx, "node", true, "original", op.ID); err != nil {
+		t.Fatal(err)
+	}
+	close(b.release)
+	if err := waitControlResult(t, done); err != nil {
+		t.Fatal(err)
+	}
+	m, err := store.Resolve(ctx, "node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.State != domain.MachineFrozen || m.DesiredState != domain.MachineRunning || m.BootIntent == nil || m.BootIntent.PowerOperationID != op.ID {
+		t.Fatalf("late freeze: observed=%s desired=%s boot=%+v", m.State, m.DesiredState, m.BootIntent)
+	}
+	if err := service.Recover(ctx, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	m, err = store.Resolve(ctx, m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.BootIntent != nil || m.State != domain.MachineRunning || m.DesiredState != domain.MachineRunning || m.LastObservedState != domain.MachineRunning || m.Runtime == nil || m.Runtime.Generation == "original" {
+		t.Fatalf("after force restart: observed=%s desired=%s boot=%+v runtime=%+v", m.LastObservedState, m.DesiredState, m.BootIntent, m.Runtime)
+	}
+
+}
+
+type replacementPauseBackend struct {
+	*waitingControlBackend
+	paused  []string
+	failure error
+}
+
+func (b *replacementPauseBackend) Freeze(_ context.Context, machine domain.Machine) error {
+	if b.failure != nil {
+		return b.failure
+	}
+	b.paused = append(b.paused, machine.Runtime.Generation)
+	return nil
+}
+
+func TestPauseAfterAcceptedRestartReachesReplacement(t *testing.T) {
+	ctx := t.Context()
+	store, runtime, _ := newWaitingControlService(t)
+	b := &replacementPauseBackend{waitingControlBackend: runtime}
+	service := NewMachineService(store, nil, b, nil)
+	op := domain.PowerOperation{ID: "restart", SourceBMCMachineID: "machine-id", TargetMachineID: "machine-id", Action: domain.PowerActionForceRestart, Status: domain.PowerOperationAccepted, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	if err := store.AddPowerOperation(ctx, op); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.RequestPowerRestart(ctx, "node", true, "original", op.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Freeze(ctx, "node"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Recover(ctx, op.TargetMachineID); err != nil {
+		t.Fatal(err)
+	}
+	dir := store.Dir()
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := state.MustNew(dir)
+	defer func() {
+		if err := reopened.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	service = NewMachineService(reopened, nil, b, nil)
+	db, err := sql.Open("sqlite", filepath.Join(dir, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	revisions := func() (int64, int64) {
+		t.Helper()
+		var ack, desired int64
+		if err := db.QueryRowContext(ctx, "SELECT reconciled_revision,desired_revision FROM machines WHERE id=?", op.TargetMachineID).Scan(&ack, &desired); err != nil {
+			t.Fatal(err)
+		}
+		return ack, desired
+	}
+	boot, pause := revisions()
+	if boot >= pause {
+		t.Fatalf("boot ACK %d consumed pause revision %d", boot, pause)
+	}
+	withoutPause := newMachineRecovery(reopened, nil, b)
+	if err := withoutPause.ReconcileMachine(ctx, op.TargetMachineID); err == nil || err.Error() != "machine pause cannot be reconciled\n  machine: node" {
+		t.Fatalf("missing pause backend: %v", err)
+	}
+	b.failure = errors.New("replacement pause interrupted")
+	if err := service.Recover(ctx, op.TargetMachineID); !errors.Is(err, b.failure) {
+		t.Fatalf("replacement pause error = %v, want %v", err, b.failure)
+	}
+	if ack, _ := revisions(); ack != boot {
+		t.Fatalf("failed pause advanced ACK to %d from %d", ack, boot)
+	}
+	b.failure = nil
+	for range 2 {
+		if err := service.Recover(ctx, op.TargetMachineID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := reopened.Resolve(ctx, "node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(b.paused, []string{"original", "replacement"}) || m.State != domain.MachineFrozen || m.DesiredState != domain.MachineFrozen || m.LastObservedState != domain.MachineFrozen {
+		t.Fatalf("paused generations %v, state=%s desired=%s observed=%s", b.paused, m.State, m.DesiredState, m.LastObservedState)
+	}
+	if ack, _ := revisions(); ack != pause {
+		t.Fatalf("completed pause ACK %d, want %d", ack, pause)
 	}
 }

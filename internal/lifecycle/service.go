@@ -365,7 +365,7 @@ func (s transitionService) executeStop(ctx context.Context, change transitionCha
 		resumed = true
 	}
 	stopCtx, cancelStop := context.WithTimeout(ctx, s.config().GracefulShutdownTimeout)
-	stopErr := s.Backend.Stop(stopCtx, machine)
+	stopErr := s.gracefulShutdown(stopCtx, machine)
 	cancelStop()
 	if err := s.phaseTimeout(ctx, stopCtx, machine.Name, "graceful shutdown", s.config().GracefulShutdownTimeout, stopErr); err != nil {
 		if errors.Is(context.Cause(ctx), invocation.ErrClientDisconnected) || errors.Is(context.Cause(ctx), invocation.ErrOperationPreempted) {
@@ -537,6 +537,9 @@ func (s transitionService) executeFreeze(ctx context.Context, change transitionC
 			return stateRace("freeze", current, string(change.target.CurrentState))
 		}
 		current.State = change.target.ResultState
+		if current.DesiredRevision == change.desiredRevision {
+			current.DesiredState = change.target.ResultState
+		}
 		return nil
 	})
 	if err != nil {
@@ -564,6 +567,9 @@ func (s transitionService) executeUnfreeze(ctx context.Context, change transitio
 			return stateRace("unfreeze", current, string(change.target.CurrentState))
 		}
 		current.State = change.target.ResultState
+		if current.DesiredRevision == change.desiredRevision {
+			current.DesiredState = change.target.ResultState
+		}
 		return nil
 	})
 	if err != nil {

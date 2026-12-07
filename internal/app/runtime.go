@@ -147,22 +147,39 @@ func NewRuntimeFactory(dependencies RuntimeDependencies) RuntimeFactory {
 		if dependencies.Copy != nil {
 			copyFiles = dependencies.Copy(store, scope)
 		}
+		var retryCounts func() map[string]int
+		if scope.DaemonRequest && dependencies.MachineRetryCounts != nil {
+			retryCounts = func() map[string]int { return dependencies.MachineRetryCounts(store.Dir()) }
+		}
+		var activeMachineDone func(string) <-chan struct{}
+		if scope.DaemonRequest && dependencies.ActiveMachineDone != nil {
+			activeMachineDone = func(id string) <-chan struct{} { return dependencies.ActiveMachineDone(store.Dir(), id) }
+		}
+		var requestReconcile func(string)
+		if scope.DaemonRequest && dependencies.RequestMachineReconcile != nil {
+			requestReconcile = func(id string) { dependencies.RequestMachineReconcile(store.Dir(), config, id) }
+		}
 		machines := NewMachineService(MachineServiceConfig{
-			VMDConfig:      config,
-			ResolveImage:   store.ResolveImage,
-			ResolveMachine: store.Resolve,
+			ActiveMachineDone:  activeMachineDone,
+			MachineRetryCounts: retryCounts,
+			VMDConfig:          config,
+			ResolveImage:       store.ResolveImage,
+			ResolveMachine:     store.Resolve,
+			Wait:               store.WaitMachine,
 			ResolveNetwork: func(ctx context.Context, name string) (domain.Network, error) {
 				return network.Resolve(ctx, store, name)
 			},
-			CreateResolved:            resourceService.Create,
-			SetMachineType:            resourceService.SetMachineType,
-			ListResolved:              store.List,
-			ObserveDisk:               dependencies.ObserveDisk,
-			CloneResolved:             resourceService.Clone,
-			StartResolved:             resourceService.Start,
-			StopResolved:              resourceService.Stop,
-			RestartResolved:           resourceService.Restart,
-			KillResolved:              resourceService.Kill,
+			CreateResolved:  resourceService.Create,
+			SetMachineType:  resourceService.SetMachineType,
+			ListResolved:    store.List,
+			ObserveDisk:     dependencies.ObserveDisk,
+			CloneResolved:   resourceService.Clone,
+			StartResolved:   resourceService.Start,
+			StopResolved:    resourceService.Stop,
+			RestartResolved: resourceService.Restart,
+			KillResolved: func(ctx context.Context, target string) (domain.Machine, error) {
+				return resourceService.KillAndWait(ctx, target, requestReconcile)
+			},
 			FreezeResolved:            resourceService.Freeze,
 			UnfreezeResolved:          resourceService.Unfreeze,
 			DestroyResolved:           resourceService.Destroy,
@@ -412,13 +429,6 @@ func NewRuntimeFactory(dependencies RuntimeDependencies) RuntimeFactory {
 		stacks.Inspect = withRequestRecoveryPolicy(requestRecovery, stacks.Inspect, true)
 		system.Prune = withRequestRecovery(requestRecovery, system.Prune)
 
-		inspectExact := machines.InspectExact
-		machines.InspectExact = func(ctx context.Context, request MachineTargetRequest) (MachineResponse, error) {
-			if err := requestRecovery.before(ctx, recoveryTargets{machines: []string{request.Target}, exact: true, skipTargetRecovery: true}); err != nil {
-				return MachineResponse{}, err
-			}
-			return inspectExact(ctx, request)
-		}
 		copyFilesRequest := machines.CopyFiles
 		machines.CopyFiles = func(ctx context.Context, request CopyMachineFilesRequest) error {
 			if err := requestRecovery.before(ctx, requestTargets(request)); err != nil {

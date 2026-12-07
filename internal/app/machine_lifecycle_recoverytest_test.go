@@ -379,7 +379,7 @@ func TestBackgroundRecoveryAdoptsStoppedOrphanAfterListWithoutKillingQEMU(t *tes
 				t.Fatalf("reconciliation killed the surviving replacement runtime %d times", fixture.runtime.kills)
 			}
 		},
-		WantPlan: []string{"update machine state"},
+		WantPlan: []string{"update machine state", "record machine reconciliation"},
 	})
 }
 

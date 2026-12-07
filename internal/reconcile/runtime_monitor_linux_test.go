@@ -26,7 +26,7 @@ import (
 const runtimeExitMonitorHelper = "VM_RUNTIME_EXIT_MONITOR_HELPER"
 
 func TestRuntimeExitMonitorRefreshPreservesNewerConfiguration(t *testing.T) {
-	monitor := NewRuntimeExitMonitor(nil, nil, nil)
+	monitor := NewRuntimeExitMonitor(nil, nil)
 	older := vmdconfig.Default()
 	monitor.Refresh("/state/project", older) // Startup recovery seeds an unseen directory.
 	newer := older
@@ -47,7 +47,7 @@ func TestRuntimeExitMonitorRefreshPreservesNewerConfiguration(t *testing.T) {
 }
 
 func TestRuntimeExitMonitorUsesPerDirectoryIntervals(t *testing.T) {
-	monitor := NewRuntimeExitMonitor(nil, nil, nil)
+	monitor := NewRuntimeExitMonitor(nil, nil)
 	fast, slow, defaults := vmdconfig.Default(), vmdconfig.Default(), vmdconfig.Default()
 	fast.ReconciliationInterval = 10 * time.Second
 	slow.ReconciliationInterval = time.Minute
@@ -81,7 +81,7 @@ func TestRuntimeExitMonitorUsesPerDirectoryIntervals(t *testing.T) {
 }
 
 func TestRuntimeExitMonitorRefreshDoesNotPostponeSweep(t *testing.T) {
-	monitor := NewRuntimeExitMonitor(nil, nil, nil)
+	monitor := NewRuntimeExitMonitor(nil, nil)
 	config := vmdconfig.Default()
 	config.ReconciliationInterval = 10 * time.Second
 	monitor.Request("/state/project", config)
@@ -101,7 +101,7 @@ func TestRuntimeExitMonitorRefreshDoesNotPostponeSweep(t *testing.T) {
 }
 
 func TestRuntimeExitMonitorIntervalChangesAreScoped(t *testing.T) {
-	monitor := NewRuntimeExitMonitor(nil, nil, nil)
+	monitor := NewRuntimeExitMonitor(nil, nil)
 	config := vmdconfig.Default()
 	monitor.Request("/state/a", config)
 	monitor.Request("/state/b", config)
@@ -123,9 +123,9 @@ func TestRuntimeExitMonitorIntervalChangesAreScoped(t *testing.T) {
 
 // A frequently due directory must wait behind work that is already pending.
 func TestRuntimeExitMonitorPendingDirectoriesAreFair(t *testing.T) {
-	for _, source := range []string{"sweep", "request", "refresh", "retry"} {
+	for _, source := range []string{"sweep", "request", "refresh"} {
 		t.Run(source, func(t *testing.T) {
-			monitor := NewRuntimeExitMonitor(nil, nil, nil)
+			monitor := NewRuntimeExitMonitor(nil, nil)
 			config := vmdconfig.Default()
 			config.ReconciliationInterval = time.Nanosecond
 			monitor.Request("/state/a", config)
@@ -143,8 +143,6 @@ func TestRuntimeExitMonitorPendingDirectoriesAreFair(t *testing.T) {
 				monitor.Request("/state/a", config)
 			case "refresh":
 				monitor.Refresh("/state/a", config)
-			case "retry":
-				monitor.requeue(first)
 			}
 			// Coalescing an update must preserve b's position and use its newest config.
 			updated := vmdconfig.Default()
@@ -216,7 +214,7 @@ func TestRuntimeExitMonitorRequestsReconciliationOnProcessSignal(t *testing.T) {
 			reconciled := make(chan backgroundRequest, 1)
 			monitor := NewRuntimeExitMonitor(testStoreOpener(store), func(directory string, config vmdconfig.VMDConfig) {
 				reconciled <- backgroundRequest{directory: directory, config: config}
-			}, nil)
+			})
 			monitor.PollInterval = 5 * time.Millisecond
 			monitor.watchRegistered = func(watch runtimeWatch) { registered <- watch }
 			ctx, cancel := context.WithCancel(t.Context())
@@ -288,7 +286,7 @@ func TestRuntimeExitMonitorRejectsReusedPIDIdentity(t *testing.T) {
 	}
 	reconciled := make(chan struct{}, 1)
 	registered := make(chan struct{}, 1)
-	monitor := NewRuntimeExitMonitor(testStoreOpener(store), func(string, vmdconfig.VMDConfig) { reconciled <- struct{}{} }, nil)
+	monitor := NewRuntimeExitMonitor(testStoreOpener(store), func(string, vmdconfig.VMDConfig) { reconciled <- struct{}{} })
 	monitor.PollInterval = 5 * time.Millisecond
 	monitor.watchRegistered = func(runtimeWatch) { registered <- struct{}{} }
 	ctx, cancel := context.WithCancel(t.Context())
@@ -332,7 +330,7 @@ func TestRuntimeExitMonitorPeriodicSweepRequestsReconciliation(t *testing.T) {
 		case reconciled <- struct{}{}:
 		default:
 		}
-	}, nil)
+	})
 	monitor.PollInterval = 5 * time.Millisecond
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -385,7 +383,7 @@ func TestRuntimeExitMonitorReconcilesKilledRuntimeWithoutForegroundRequest(t *te
 		return StartupRuntime{Reconcile: machines.RecoverAll, ReconcileMachine: machines.Recover}, nil
 	})
 	registered := make(chan struct{}, 1)
-	monitor := NewRuntimeExitMonitor(testStoreOpener(store), background.Request, nil)
+	monitor := NewRuntimeExitMonitor(testStoreOpener(store), background.Request)
 	monitor.RequestMachineReconcile = background.RequestMachine
 	monitor.PollInterval = 5 * time.Millisecond
 	monitor.watchRegistered = func(runtimeWatch) { registered <- struct{}{} }
@@ -515,4 +513,19 @@ type exitRecoveryRuntime struct {
 func (r exitRecoveryRuntime) Alive(_ context.Context, machine domain.Machine) (bool, error) {
 	matched, _, err := r.inspect.Match(runtimeprocess.Identity{PID: machine.Runtime.PID, StartTime: machine.Runtime.ProcessStartTime, HostBootID: machine.Runtime.HostBootID})
 	return matched, err
+}
+
+func TestRuntimeMonitorConfiguresFirstQueryOnly(t *testing.T) {
+	monitor := NewRuntimeExitMonitor(nil, nil)
+	config := vmdconfig.Default()
+	for i := 0; i < 3; i++ {
+		if i == 2 {
+			config.ReconciliationInterval *= 2
+		}
+		monitor.Configure("/state", config)
+		req, ok := monitor.take()
+		if ok != (i != 1) || (ok && req.config != config) {
+			t.Fatalf("configure call %d: queued=%t config=%+v", i, ok, req.config)
+		}
+	}
 }

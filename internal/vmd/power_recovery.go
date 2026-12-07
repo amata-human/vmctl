@@ -77,7 +77,7 @@ func (b *PowerBroker) recoverDirectory(ctx context.Context, directory string, co
 			releaseTarget()
 			continue
 		}
-		b.startWorker(resolvedPowerBinding{Directory: directory, Config: config, Binding: binding}, operation)
+		b.startWorker(resolvedPowerBinding{Directory: directory, Config: config, Binding: binding}, operation, false)
 		releaseTarget()
 	}
 	return nil

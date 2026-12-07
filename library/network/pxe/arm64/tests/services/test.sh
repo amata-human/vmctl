@@ -24,6 +24,7 @@ library_test_task 'validate PXE service content' vm shell pxe -- sudo sh -ceu '
   grep -Fq "http://10.85.0.9/vmlinuz" /srv/tftp/boot.ipxe
   grep -Fq -- "$VM_SSH_AUTHORIZED_KEY" /srv/http/autoinstall/user-data
   test ! -e /srv/http/vm-authorized-key
+  grep -Fq "url=http://10.85.0.9/ubuntu-26.04-live-server-arm64.iso" /srv/tftp/boot.ipxe
   test -s /srv/http/ubuntu-26.04-live-server-arm64.iso
   test -s /srv/http/vmlinuz
   test -s /srv/http/initrd

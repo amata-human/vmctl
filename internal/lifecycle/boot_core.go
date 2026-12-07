@@ -105,6 +105,9 @@ func stepBoot(machine domain.Machine, event bootEvent) (bootDecision, error) {
 			action = bootPrepare
 		}
 	case bootAcceptStart:
+		if machine.ForceStopID != "" && !event.Force {
+			return bootDecision{}, stateRace("start", &machine, "completion of the pending forced stop")
+		}
 		if machine.BootIntent != nil {
 			return bootDecision{machine, bootDone}, nil
 		}
@@ -122,7 +125,16 @@ func stepBoot(machine domain.Machine, event bootEvent) (bootDecision, error) {
 		intent := bootselection.Reserve(selection, event.IntentID)
 		intent.PowerOperationID, intent.Accelerator = event.OperationID, event.Accelerator
 		intent.RestoreExecution, intent.LeavePaused = event.RestoreExecution, event.LeavePaused
+		if event.Force {
+			intent.Force = true
+			intent.OriginalGeneration = event.Generation
+			next.ForceStopID = ""
+		}
 		next.BootIntent = &intent
+		next.DesiredState = domain.MachineRunning
+		if intent.LeavePaused {
+			next.DesiredState = domain.MachineFrozen
+		}
 	case bootAcceptRestart:
 		if machine.BootIntent != nil {
 			return bootDecision{machine, bootDone}, nil
@@ -142,6 +154,10 @@ func stepBoot(machine domain.Machine, event bootEvent) (bootDecision, error) {
 		intent.PowerOperationID, intent.Accelerator = event.OperationID, event.Accelerator
 		intent.OriginalGeneration, intent.Force = machine.Runtime.Generation, event.Force
 		next.BootIntent = &intent
+		if event.Force {
+			next.ForceStopID = ""
+		}
+		next.DesiredState = domain.MachineRunning
 	case bootRuntimePrepared:
 		if machine.State != event.ExpectedState || machine.Runtime != nil || !bootIntentMatches(machine, event.IntentID) {
 			return bootDecision{}, stateRace("start", &machine, string(event.ExpectedState)+" without a prepared runtime")
@@ -236,7 +252,14 @@ func stepBoot(machine domain.Machine, event bootEvent) (bootDecision, error) {
 			return bootDecision{}, stateRace(event.Operation, &machine, expected)
 		}
 		intent := *machine.BootIntent
+		if event.Force && event.OperationID != "" && machine.Runtime != nil && machine.Runtime.Generation == intent.OriginalGeneration && (!intent.Force || intent.PowerOperationID != event.OperationID) {
+			intent.ID = event.OperationID
+		}
 		intent.Force = intent.Force || event.Force
+		if event.Force {
+			next.ForceStopID = ""
+			next.DesiredState = domain.MachineRunning
+		}
 		if event.OperationID != "" {
 			intent.PowerOperationID = event.OperationID
 		}

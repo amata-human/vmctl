@@ -28,6 +28,7 @@ type RestartResolvedMachine func(context.Context, string, bool) (domain.Machine,
 type DestroyResolvedMachine func(context.Context, lifecycle.DestructionRequest) (domain.Machine, error)
 
 type ListMachinesRequest struct {
+	Target       string
 	OnlyActive   bool
 	ObserveDisks bool
 }
@@ -71,13 +72,27 @@ type DestroyMachinesResponse struct {
 
 func (s machineApplication) list(ctx context.Context, request ListMachinesRequest) (ListMachinesResponse, error) {
 
-	if s.config.ListResolved == nil {
-		return ListMachinesResponse{}, unavailableMachineOperation("list")
+	var machines []domain.Machine
+	if request.Target != "" {
+		if s.config.ResolveMachine == nil {
+			return ListMachinesResponse{}, unavailableMachineOperation("resolve")
+		}
+		m, err := s.config.ResolveMachine(ctx, request.Target)
+		if err != nil {
+			return ListMachinesResponse{}, err
+		}
+		machines = []domain.Machine{m}
+	} else {
+		if s.config.ListResolved == nil {
+			return ListMachinesResponse{}, unavailableMachineOperation("list")
+		}
+		var err error
+		machines, err = s.config.ListResolved(ctx)
+		if err != nil {
+			return ListMachinesResponse{}, err
+		}
 	}
-	machines, err := s.config.ListResolved(ctx)
-	if err != nil {
-		return ListMachinesResponse{}, err
-	}
+
 	if request.OnlyActive {
 		var active []domain.Machine
 		for _, machine := range machines {
@@ -102,6 +117,12 @@ func (s machineApplication) list(ctx context.Context, request ListMachinesReques
 				return ListMachinesResponse{}, err
 			}
 			machines[index].Disk = &observation
+		}
+	}
+	if s.config.MachineRetryCounts != nil {
+		counts := s.config.MachineRetryCounts()
+		for i := range machines {
+			machines[i].ReconcileFailures = counts[machines[i].ID]
 		}
 	}
 	return ListMachinesResponse{Machines: machines}, nil
@@ -147,8 +168,7 @@ func (s machineApplication) kill(ctx context.Context, request MachineTargetReque
 	if s.config.KillResolved == nil {
 		return MachineResponse{}, unavailableMachineOperation("kill")
 	}
-	// Force must reach the machine claim before reconciliation can resume a
-	// pending graceful restart. The lifecycle service observes the target there.
+	// Kill persists the override before waiting for the physical stop.
 	return s.executeTransition(ctx, func(opCtx context.Context) (domain.Machine, error) {
 		return s.config.KillResolved(opCtx, request.Target)
 	})

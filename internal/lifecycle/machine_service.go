@@ -33,6 +33,10 @@ type MachineService struct {
 
 type MachineServiceStore interface {
 	RecoveryStore
+	RequestForceStop(context.Context, string, string) (string, error)
+	FinishForceStop(context.Context, string, string) error
+	WakeShutdown(string)
+	UpdatePowerIntent(context.Context, string, string, func(*domain.Machine) error) (domain.Machine, error)
 	CreationStore
 	CloneStore
 	PublicationStore
@@ -226,8 +230,21 @@ func (s MachineService) acceptStart(ctx context.Context, target, operationID str
 }
 
 func (s MachineService) Stop(ctx context.Context, target string) (domain.Machine, error) {
+	return s.stopForPowerOperation(ctx, target, "")
+}
+
+func (s MachineService) stopForPowerOperation(ctx context.Context, target, owner string) (domain.Machine, error) {
 	return s.withMachineControl(ctx, target, false, func(ctx context.Context, id string) (domain.Machine, error) {
-		machine, err := s.clearRestartIntent(ctx, id, false)
+		var machine domain.Machine
+		var err error
+		if owner != "" {
+			machine, err = s.store.UpdatePowerIntent(ctx, id, owner, func(m *domain.Machine) error {
+				m.DesiredState = domain.MachineStopped
+				return applyBoot(m, bootEvent{Kind: bootIntentCancelled})
+			})
+		} else {
+			machine, err = s.clearRestartIntent(ctx, id, false)
+		}
 		if err != nil {
 			return domain.Machine{}, err
 		}
@@ -275,6 +292,13 @@ func (s MachineService) RequestRestartForRuntime(ctx context.Context, target str
 
 // RequestPowerRestart associates BMC-owned intent with its durable operation.
 func (s MachineService) RequestPowerRestart(ctx context.Context, target string, force bool, generation, operationID string) (domain.Machine, error) {
+	if force && operationID != "" {
+		m, err := s.acceptForcedPowerRestart(ctx, target, generation, operationID)
+		if err == nil && m.BootIntent != nil && m.BootIntent.Force && m.BootIntent.PowerOperationID == operationID {
+			s.store.WakeShutdown(m.ID)
+		}
+		return m, err
+	}
 	if force {
 		return s.withMachineControl(ctx, target, true, func(ctx context.Context, machineID string) (domain.Machine, error) {
 			return s.beginRestartForRuntime(ctx, machineID, true, generation, operationID)
@@ -309,6 +333,12 @@ func (s MachineService) beginRestart(ctx context.Context, target string, force b
 }
 
 func (s MachineService) beginRestartForRuntime(ctx context.Context, target string, force bool, expectedGeneration, operationID string) (domain.Machine, error) {
+	update := s.transitions.Store.Update
+	if operationID != "" {
+		update = func(ctx context.Context, id string, change func(*domain.Machine) error) (domain.Machine, error) {
+			return s.store.UpdatePowerIntent(ctx, id, operationID, change)
+		}
+	}
 	machine, err := s.transitions.Store.Resolve(ctx, target)
 	if err != nil {
 		return domain.Machine{}, err
@@ -322,7 +352,7 @@ func (s MachineService) beginRestartForRuntime(ctx context.Context, target strin
 	}
 	if machine.BootIntent != nil {
 		if (force && !machine.BootIntent.Force) || (operationID != "" && machine.BootIntent.PowerOperationID != operationID) {
-			return s.transitions.Store.Update(ctx, machine.ID, func(current *domain.Machine) error {
+			return update(ctx, machine.ID, func(current *domain.Machine) error {
 				return applyBoot(current, bootEvent{Kind: bootIntentJoined, IntentID: machine.BootIntent.ID,
 					OperationID: operationID, Force: force, Operation: "force restart"})
 			})
@@ -345,7 +375,7 @@ func (s MachineService) beginRestartForRuntime(ctx context.Context, target strin
 	if err != nil {
 		return domain.Machine{}, err
 	}
-	prepared, err := s.transitions.Store.Update(ctx, machine.ID, func(current *domain.Machine) error {
+	prepared, err := update(ctx, machine.ID, func(current *domain.Machine) error {
 		return applyBoot(current, bootEvent{Kind: bootAcceptRestart, IntentID: intentID,
 			ExpectedState: state, ExpectedRuntime: &domain.Runtime{Generation: generation, Phase: phase},
 			OperationID: operationID, Force: force, Accelerator: options.Accelerator})
@@ -379,6 +409,9 @@ func (s MachineService) resumeRestart(ctx context.Context, target string) (domai
 		}
 	}
 
+	if machine.BootIntent == nil {
+		return machine, nil
+	}
 	restarted, err := s.resumeRestartStart(ctx, machine)
 	if err == nil && restarted.BootIntent == nil {
 		logging.Debug(ctx, "machine runtime restart completed", append(runtimeLogArguments(restarted), "forced", machine.BootIntent.Force)...)
@@ -450,7 +483,7 @@ func (s MachineService) shutdownRestartRuntime(ctx context.Context, machine doma
 		if restart.Force {
 			shutdownErr = s.transitions.Backend.Kill(shutdownCtx, machine)
 		} else {
-			shutdownErr = s.transitions.Backend.Stop(shutdownCtx, machine)
+			shutdownErr = s.transitions.gracefulShutdown(shutdownCtx, machine)
 		}
 		cancelShutdown()
 	}
@@ -479,8 +512,16 @@ func (s MachineService) shutdownRestartRuntime(ctx context.Context, machine doma
 	}
 	generation := machine.Runtime.Generation
 	stopped, err := s.transitions.Store.Update(finalizeCtx, machine.ID, func(current *domain.Machine) error {
-		return applyBoot(current, bootEvent{Kind: bootOriginalStopped,
-			IntentID: restart.ID, Generation: generation})
+		if current.ForceStopID != "" && current.BootIntent == nil {
+			return applyBoot(current, bootEvent{Kind: bootStopped, ExpectedState: machine.State, Generation: generation, Operation: "force stop"})
+		}
+		intentID := restart.ID
+		// The observed exit still belongs to this generation if force took
+		// ownership while shutdown was in flight. Continue with its fresh intent.
+		if current.BootIntent != nil && current.BootIntent.Force && current.BootIntent.OriginalGeneration == generation {
+			intentID = current.BootIntent.ID
+		}
+		return applyBoot(current, bootEvent{Kind: bootOriginalStopped, IntentID: intentID, Generation: generation})
 	})
 	if err != nil {
 		observed, observeErr := s.transitions.Store.Resolve(finalizeCtx, machine.ID)
@@ -599,7 +640,7 @@ func (s MachineService) Kill(ctx context.Context, target string) (domain.Machine
 		if err != nil {
 			return domain.Machine{}, err
 		}
-		if machine.BootIntent != nil {
+		if machine.BootIntent != nil || machine.DesiredState != domain.MachineStopped {
 			machine, err = s.clearRestartIntent(ctx, machineID, false)
 			if err != nil {
 				return domain.Machine{}, err
@@ -743,6 +784,9 @@ func withExistingMachineReconciliationClaim(ctx context.Context, store MachineSe
 	if err != nil {
 		return domain.Machine{}, err
 	}
+	if machineClaimHeld(ctx, machine.ID) {
+		return operation(machine.ID)
+	}
 	tryClaimer, ok := store.(machineOperationTryClaimer)
 	if !ok {
 		return withMachineOperationClaim(ctx, store, machine.ID, operation)
@@ -768,7 +812,7 @@ func withExistingMachineReconciliationClaim(ctx context.Context, store MachineSe
 }
 
 func withMachineOperationClaim[T any](ctx context.Context, store MachineServiceStore, machineID string, operation func(string) (T, error)) (_ T, returnErr error) {
-	if held, ok := ctx.Value(heldMachineClaimsKey{}).(map[string]bool); ok && held[machineID] {
+	if machineClaimHeld(ctx, machineID) {
 		return operation(machineID)
 	}
 	if store == nil {

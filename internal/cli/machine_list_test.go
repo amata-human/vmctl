@@ -126,8 +126,8 @@ func TestMachineListRejectsInvalidOutputOptions(t *testing.T) {
 		want string
 	}{
 		"unexpected argument": {
-			args: []string{"ps", "node"},
-			want: "vm: command does not accept these arguments\n  command: vm ps\n  unexpected arguments: node\n  usage: vm ps [-a] [-q] [--columns <columns>] [--format text|json]\n",
+			args: []string{"ps", "node", "extra"},
+			want: "vm: command does not accept these arguments\n  command: vm ps\n  unexpected arguments: node extra\n  usage: vm ps [machine] [-a] [-q] [--columns <columns>] [--format text|json]\n",
 		},
 		"format": {
 			args: []string{"ps", "--format", "yaml"},
@@ -135,11 +135,11 @@ func TestMachineListRejectsInvalidOutputOptions(t *testing.T) {
 		},
 		"columns": {
 			args: []string{"ps", "--columns", "name,size"},
-			want: "vm: machine list columns are invalid\n  command: vm ps\n  received columns: name,size\n  problem: column \"size\" is not supported\n  supported columns: id,name,image,created,status,health,cpus,memory,disk-used,disk-capacity,networks,ips,qemu,qemu-build,machine-type\n  hint: provide a comma-separated list of unique supported columns\n",
+			want: "vm: machine list columns are invalid\n  command: vm ps\n  received columns: name,size\n  problem: column \"size\" is not supported\n  supported columns: id,name,image,created,status,desired,state,reconciled,health,cpus,memory,disk-used,disk-capacity,networks,ips,qemu,qemu-build,machine-type\n  hint: provide a comma-separated list of unique supported columns\n",
 		},
 		"duplicate": {
 			args: []string{"ps", "--columns", "name,name"},
-			want: "vm: machine list columns are invalid\n  command: vm ps\n  received columns: name,name\n  problem: column \"name\" is duplicated\n  supported columns: id,name,image,created,status,health,cpus,memory,disk-used,disk-capacity,networks,ips,qemu,qemu-build,machine-type\n  hint: provide a comma-separated list of unique supported columns\n",
+			want: "vm: machine list columns are invalid\n  command: vm ps\n  received columns: name,name\n  problem: column \"name\" is duplicated\n  supported columns: id,name,image,created,status,desired,state,reconciled,health,cpus,memory,disk-used,disk-capacity,networks,ips,qemu,qemu-build,machine-type\n  hint: provide a comma-separated list of unique supported columns\n",
 		},
 		"quiet columns": {
 			args: []string{"ps", "--quiet", "--columns", "name"},
@@ -187,4 +187,51 @@ func machineListTestCommand(t *testing.T, list app.ListMachines) (*CLI, *bytes.B
 		}, nil
 	})
 	return command, &stdout, &stderr
+}
+
+func TestNamedMachineListShowsLastCompletedObservationDuringBoot(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 10, 0, 0, time.UTC)
+	at := now.Add(-12 * time.Second)
+	service := app.NewMachineService(app.MachineServiceConfig{ResolveMachine: func(_ context.Context, target string) (domain.Machine, error) {
+		if target != "target" {
+			t.Fatalf("unexpected target %q", target)
+		}
+		return domain.Machine{Name: target, State: domain.MachineRunning, LastObservedState: domain.MachineStopped, DesiredState: domain.MachineRunning, LastReconciledAt: &at}, nil
+	}})
+	cmd, stdout, stderr := machineListTestCommand(t, service.List)
+	cmd.Now = func() time.Time { return now }
+	if code := cmd.Run(t.Context(), []string{"ps", "--columns", "name,desired,state,reconciled", "target"}); code != 0 {
+		t.Fatalf("ps exit %d: %s", code, stderr)
+	}
+	if got := strings.Join(strings.Fields(stdout.String()), " "); got != "NAME DESIRED LAST KNOWN RECONCILED target running stopped 12s ago" {
+		t.Fatal(got)
+	}
+}
+
+func TestMachineListJSONCanSkipDiskObservation(t *testing.T) {
+	command, _, stderr := machineListTestCommand(t, func(_ context.Context, req app.ListMachinesRequest) (app.ListMachinesResponse, error) {
+		if req.ObserveDisks {
+			t.Fatal("requested disk probes with --no-disk")
+		}
+		return app.ListMachinesResponse{}, nil
+	})
+	if code := command.Run(t.Context(), []string{"--state-dir", t.TempDir(), "ps", "--format", "json", "--no-disk"}); code != 0 {
+		t.Fatalf("ps: %d, %s", code, stderr)
+	}
+}
+
+func TestNamedMachineListShowsFailedReconcileCount(t *testing.T) {
+	service := app.NewMachineService(app.MachineServiceConfig{
+		ResolveMachine: func(ctx context.Context, target string) (domain.Machine, error) {
+			return domain.Machine{ID: "target-id", Name: target}, nil
+		},
+		MachineRetryCounts: func() map[string]int { return map[string]int{"target-id": 3} },
+	})
+	cmd, out, errs := machineListTestCommand(t, service.List)
+	if code := cmd.Run(t.Context(), []string{"ps", "--columns", "name,reconciled", "target"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if !strings.Contains(out.String(), "never (retrying, failures=3)") {
+		t.Fatalf("missing retry count: %s", out)
+	}
 }

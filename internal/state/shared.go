@@ -25,8 +25,10 @@ type sharedStore struct {
 // SharedStores gives concurrent daemon goroutines one Store and therefore one
 // SQLite connection pool for each state directory.
 type SharedStores struct {
-	mu     sync.Mutex
-	stores map[string]*sharedStore
+	// RequestMachineReconcile is configured before the first Open.
+	RequestMachineReconcile func(string, vmdconfig.VMDConfig, string)
+	mu                      sync.Mutex
+	stores                  map[string]*sharedStore
 }
 
 func NewSharedStores() *SharedStores {
@@ -59,6 +61,9 @@ func (s *SharedStores) Open(directory string, config vmdconfig.VMDConfig) (*Stor
 	store, err := New(directory, config)
 	if err != nil {
 		return nil, nil, err
+	}
+	if request := s.RequestMachineReconcile; request != nil {
+		store.requestReconcile = func(id string) { request(directory, config, id) }
 	}
 	current := &sharedStore{store: store, config: config, users: 1}
 	s.stores[directory] = current

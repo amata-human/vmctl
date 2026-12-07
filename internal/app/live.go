@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	qemubackend "github.com/NVIDIA/vmctl/internal/backend/qemu"
 	vmbuild "github.com/NVIDIA/vmctl/internal/build"
@@ -54,8 +55,8 @@ func NewLiveRuntimeFactoryWithCommandRunner(runner vmd.CommandRunner, configs ..
 	stores := state.NewSharedStores()
 	disks := disk.NewCloner(toolqemuimg.NewLive())
 	vsockDialer := vsock.Dialer{}
-	priority := reconcile.NewBackgroundPriority(0)
 	var monitor *reconcile.RuntimeExitMonitor
+	var background *reconcile.BackgroundService
 	openReconcileRuntime := func(directory string, directoryConfig vmdconfig.VMDConfig) (reconcile.StartupRuntime, error) {
 		if err := validateStartupState(directory); err != nil {
 			return reconcile.StartupRuntime{}, err
@@ -100,24 +101,34 @@ func NewLiveRuntimeFactoryWithCommandRunner(runner vmd.CommandRunner, configs ..
 				}
 				ctx = logging.WithLogger(ctx, logger)
 				return reconcileRuntimePhases(ctx, mediaService.Reconcile, stacks.Reconcile, devices.Reconcile, func(ctx context.Context) error {
-					return reconcileMachineDependencies(ctx, resources.RecoverAll, anchors.Reconcile)
+					return reconcileMachineDependencies(ctx, func(ctx context.Context) error {
+						ids, err := store.MachineReconcileKeys(ctx)
+						if err != nil {
+							return err
+						}
+						return background.CheckMachines(ctx, store.Dir(), directoryConfig, ids)
+					}, anchors.Reconcile)
 				})
 			},
 			ReconcileMachine: func(ctx context.Context, machineID string) error {
 				if monitor != nil {
 					defer monitor.Refresh(directory, directoryConfig)
 				}
-				return resources.Recover(logging.WithLogger(ctx, logger), machineID)
+				return resources.RecoverScheduled(logging.WithLogger(ctx, logger), machineID)
 			},
 			Close: release,
 		}, nil
 	}
-	background := reconcile.NewBackgroundService(openReconcileRuntime, priority)
-	monitor = reconcile.NewRuntimeExitMonitor(stores.Open, background.Request, priority)
+	background = reconcile.NewBackgroundService(openReconcileRuntime)
+	stores.RequestMachineReconcile = background.RequestMachine
+	monitor = reconcile.NewRuntimeExitMonitor(stores.Open, background.Request)
 	monitor.RequestMachineReconcile = background.RequestMachine
 	var factory RuntimeFactory
 	factory = NewRuntimeFactory(RuntimeDependencies{
-		OpenStore: stores.Open,
+		ActiveMachineDone:       background.ActiveMachineDone,
+		MachineRetryCounts:      background.MachineRetryCounts,
+		RequestMachineReconcile: background.RequestMachine,
+		OpenStore:               stores.Open,
 		ValidateNetworkAnchor: func(store *state.Store) func(context.Context, string) error {
 			return (reconcile.AnchorReconciler{Store: store, IP: toolip.NewLive(config)}).ValidateNetwork
 		},
@@ -165,8 +176,8 @@ func NewLiveRuntimeFactoryWithCommandRunner(runner vmd.CommandRunner, configs ..
 		Daemon: func(scope Scope) DaemonService {
 			setup := vmd.NewSetupManager(toolsystemd.NewLive())
 			server := vmd.NewServer(scope.Stderr, scope.VMDConfig)
-			server.SetCommandRunner(prioritizedDaemonCommandRunner(runner, priority, monitor.Request, monitor.Refresh))
-			server.SetPowerExecutor(powerExecutor{factory: factory, stderr: os.Stderr, priority: priority, requestMonitor: monitor.Refresh})
+			server.SetCommandRunner(daemonCommandWithRuntimeWatches(runner, monitor.Configure, monitor.Refresh))
+			server.SetPowerExecutor(powerExecutor{factory: factory, stderr: os.Stderr, requestMonitor: monitor.Refresh})
 			server.SetStorePool(stores)
 			server.SetPowerReconcileRequester(background.RequestMachine)
 			server.SetLogFile(os.Stderr)
@@ -258,17 +269,36 @@ func runDaemonBackgroundServices(ctx context.Context, services ...func(context.C
 	return errors.Join(failures...)
 }
 
-func prioritizedDaemonCommandRunner(runner vmd.CommandRunner, priority *reconcile.BackgroundPriority, configureRuntimeWatches, refreshRuntimeWatches func(string, vmdconfig.VMDConfig)) vmd.CommandRunner {
+// Machine queries may arrive with the root --state-dir option still in argv.
+func isMachineQuery(arguments []string) bool {
+	for len(arguments) > 0 {
+		arg := arguments[0]
+		switch {
+		case arguments[0] == "--":
+			arguments = arguments[1:]
+		case (arg == "--state-dir" || arg == "-state-dir") && len(arguments) >= 2:
+			arguments = arguments[2:]
+		case strings.HasPrefix(arguments[0], "--state-dir=") || strings.HasPrefix(arguments[0], "-state-dir="):
+			arguments = arguments[1:]
+		default:
+			return arg == "wait" || arg == "ps" || arg == "inspect" || (arg == "machine" && len(arguments) > 1 && (arguments[1] == "wait" || arguments[1] == "list" || arguments[1] == "ls" || arguments[1] == "inspect"))
+		}
+	}
+	return false
+}
+
+func daemonCommandWithRuntimeWatches(runner vmd.CommandRunner, configureRuntimeWatches, refreshRuntimeWatches func(string, vmdconfig.VMDConfig)) vmd.CommandRunner {
 	if runner == nil {
 		return nil
 	}
 	return func(ctx context.Context, invocation vmd.CommandInvocation) (int, error) {
-		priority.NotifyForeground(invocation.StateDir)
 		if configureRuntimeWatches != nil {
 			configureRuntimeWatches(invocation.StateDir, invocation.Configuration)
 		}
+		if isMachineQuery(invocation.Arguments) {
+			return runner(ctx, invocation)
+		}
 		exitCode, err := runner(ctx, invocation)
-		priority.NotifyForeground(invocation.StateDir)
 		if refreshRuntimeWatches != nil {
 			refreshRuntimeWatches(invocation.StateDir, invocation.Configuration)
 		}

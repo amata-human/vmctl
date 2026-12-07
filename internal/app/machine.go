@@ -37,6 +37,7 @@ type CreateResolvedMachine func(context.Context, lifecycle.CreationRequest) (dom
 
 // MachineService groups machine application capabilities.
 type MachineService struct {
+	Wait              WaitMachine
 	SetMachineType    func(context.Context, string, string) (domain.Machine, error)
 	Create            CreateMachine
 	Run               RunMachine
@@ -94,6 +95,9 @@ type CreateMachineResponse struct {
 // MachineServiceConfig supplies the named dependencies used to resolve and
 // execute machine intent.
 type MachineServiceConfig struct {
+	MachineRetryCounts        func() map[string]int
+	Wait                      WaitMachine
+	ActiveMachineDone         func(machineID string) <-chan struct{}
 	SetMachineType            func(context.Context, string, string) (domain.Machine, error)
 	VMDConfig                 vmdconfig.VMDConfig
 	ResolveImage              ResolveMachineImage
@@ -138,6 +142,7 @@ func NewMachineService(config MachineServiceConfig) MachineService {
 	config.VMDConfig = normalizedVMDConfig(config.VMDConfig)
 	service := machineApplication{config: config}
 	return MachineService{
+		Wait:           config.Wait,
 		SetMachineType: config.SetMachineType,
 		Create:         service.create, Run: service.run, List: service.list, Inspect: service.inspect, InspectExact: service.inspectExact, Clone: service.clone,
 		Start: service.start, Stop: service.stop, Restart: service.restart,

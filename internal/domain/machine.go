@@ -17,6 +17,11 @@ import (
 	"github.com/NVIDIA/vmctl/internal/pciplan"
 )
 
+type MachineWaitResult struct {
+	Machine   *Machine        `json:"machine,omitempty"`
+	Operation *PowerOperation `json:"operation,omitempty"`
+}
+
 type MachineState string
 
 const (
@@ -50,6 +55,7 @@ func CanonicalNetbootProtocols(protocols []string) []string {
 }
 
 type Machine struct {
+	ReconcileFailures    int                `json:"reconcile_failures,omitempty"` // Daemon-local consecutive failures, populated by machine list.
 	QEMU                 *QEMURuntime       `json:"qemu,omitempty"`
 	Hardware             *pciplan.Layout    `json:"hardware,omitempty"`
 	ID                   string             `json:"id"`
@@ -95,6 +101,11 @@ type Machine struct {
 	Probes               *ProbeRegistration `json:"probes,omitempty"`
 	ReadinessObservation *ProbeObservation  `json:"readiness_observation,omitempty"`
 	HealthObservation    *ProbeObservation  `json:"health_observation,omitempty"`
+	ForceStopID          string             `json:"-"`
+	DesiredState         MachineState       `json:"desired_state"`
+	LastObservedState    MachineState       `json:"last_observed_state,omitempty"`
+	DesiredRevision      int64              `json:"-"` // Store revision used to fence lifecycle completions.
+	LastReconciledAt     *time.Time         `json:"last_reconciled_at"`
 	State                MachineState       `json:"state"`
 	Runtime              *Runtime           `json:"runtime,omitempty"`
 	CreatedAt            time.Time          `json:"created_at"`
