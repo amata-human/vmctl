@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -46,6 +47,7 @@ type Client struct {
 	Compression compress.Settings
 	Keychain    authn.Keychain
 	Transport   http.RoundTripper
+	rangeSize   int64
 }
 
 func (c Client) options(ctx context.Context) []remote.Option {
@@ -64,8 +66,16 @@ func failure(operation string, ref name.Reference, cause error) error {
 	if errors.As(cause, &d) {
 		return cause
 	}
+	return registryFailure(operation, ref, cause)
+}
+
+func registryFailure(operation string, ref name.Reference, cause error) *diagnostic.Error {
 	code := diagnostic.CodeUnavailable
 	hint := ""
+	var requestErr *url.Error
+	if errors.As(cause, &requestErr) {
+		hint = "check registry connectivity and retry"
+	}
 	var response *transport.Error
 	if errors.As(cause, &response) {
 		hint = "check registry connectivity and retry"
@@ -81,7 +91,7 @@ func failure(operation string, ref name.Reference, cause error) error {
 	if errors.Is(cause, context.DeadlineExceeded) {
 		code = diagnostic.CodeTimeout
 	}
-	return &diagnostic.Error{Code: code, Summary: "stack bundle " + operation + " failed", Fields: []diagnostic.Field{{Label: "reference", Value: ref.Name()}}, Hint: hint, Cause: cause, CauseSensitive: response != nil}
+	return &diagnostic.Error{Code: code, Summary: "stack bundle " + operation + " failed", Fields: []diagnostic.Field{{Label: "reference", Value: ref.Name()}}, Hint: hint, Cause: cause, CauseSensitive: response != nil || requestErr != nil}
 }
 
 // Chunks are ordered by their bundle-relative paths. The config retains the
@@ -382,11 +392,7 @@ func (c Client) push(ctx context.Context, ref name.Reference, directory string, 
 	return h.String(), nil
 }
 
-func extract(ctx context.Context, layer v1.Layer, chunk stackbundle.File, directory string) (resultErr error) {
-	compressed, err := layer.Compressed()
-	if err != nil {
-		return err
-	}
+func copyChunk(ctx context.Context, layer v1.Layer, compressed io.ReadCloser, chunk stackbundle.File, dst io.Writer) (resultErr error) {
 	defer func() { resultErr = errors.Join(resultErr, compressed.Close()) }()
 	var z io.Reader = compressed
 	media, err := layer.MediaType()
@@ -405,6 +411,19 @@ func extract(ctx context.Context, layer v1.Layer, chunk stackbundle.File, direct
 		defer func() { resultErr = errors.Join(resultErr, gz.Close()) }()
 		z = gz
 	}
+	n, err := io.Copy(dst, io.LimitReader(contextReader{ctx, z}, chunk.Size))
+	if err != nil {
+		return err
+	}
+	var extra [1]byte
+	count, endErr := z.Read(extra[:])
+	if n != chunk.Size || count != 0 || endErr != io.EOF {
+		return fmt.Errorf("bundle chunk size or checksum does not match: %s: %w", chunk.Path, errors.Join(endErr, errors.New("integrity check failed")))
+	}
+	return nil
+}
+
+func (c Client) extract(ctx context.Context, layer v1.Layer, chunk stackbundle.File, directory string, legacyBlob *name.Digest) (resultErr error) {
 	outputRoot, err := os.OpenRoot(directory)
 	if err != nil {
 		return err
@@ -419,14 +438,18 @@ func extract(ctx context.Context, layer v1.Layer, chunk stackbundle.File, direct
 	}
 	defer func() { resultErr = errors.Join(resultErr, out.Close()) }()
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(contextReader{ctx, z}, chunk.Size))
+	dst := io.MultiWriter(out, h)
+	body, err := layer.Compressed()
+	if err == nil {
+		err = copyChunk(ctx, layer, body, chunk, dst)
+	} else if legacyBlob != nil && chunk.Size > c.blobRangeSize() && blobGETRejected(err, *legacyBlob) {
+		err = c.copyBlobRanges(ctx, *legacyBlob, chunk.Size, dst)
+	}
 	if err != nil {
 		return err
 	}
-	var extra [1]byte
-	count, endErr := z.Read(extra[:])
-	if n != chunk.Size || count != 0 || endErr != io.EOF || hex.EncodeToString(h.Sum(nil)) != chunk.SHA256 {
-		return fmt.Errorf("bundle chunk size or checksum does not match: %s: %w", chunk.Path, errors.Join(endErr, errors.New("integrity check failed")))
+	if got := hex.EncodeToString(h.Sum(nil)); got != chunk.SHA256 {
+		return fmt.Errorf("bundle chunk checksum does not match for %s: expected %s, received %s", chunk.Path, chunk.SHA256, got)
 	}
 	return out.Sync()
 }
@@ -505,15 +528,24 @@ func (c Client) Pull(ctx context.Context, ref name.Reference, directory string) 
 	defer func() { resultErr = errors.Join(resultErr, os.RemoveAll(staging)) }()
 	blobIndex := 0
 	for index, f := range files {
-		layer, err := img.LayerByDigest(m.Layers[blobIndex].Digest)
+		descriptor := m.Layers[blobIndex]
+		layer, err := img.LayerByDigest(descriptor.Digest)
 		if err != nil {
 			return "", err
 		}
+		var legacyBlob *name.Digest
 		if envelope.Transport != nil {
 			layer = joinedLayer{Layer: layer, image: img, descriptors: m.Layers[blobIndex : blobIndex+counts[index]]}
+		} else if b.Protection != nil {
+			want := v1.Hash{Algorithm: "sha256", Hex: f.SHA256}
+			if descriptor.Digest != want || descriptor.Size != f.Size {
+				return "", fmt.Errorf("protected snapshot descriptor does not match %s: expected %s (%d bytes), received %s (%d bytes)", f.Path, want, f.Size, descriptor.Digest, descriptor.Size)
+			}
+			blob := ref.Context().Digest(descriptor.Digest.String())
+			legacyBlob = &blob
 		}
 		blobIndex += counts[index]
-		if err := extract(ctx, layer, f, staging); err != nil {
+		if err := c.extract(ctx, layer, f, staging, legacyBlob); err != nil {
 			return "", err
 		}
 	}
