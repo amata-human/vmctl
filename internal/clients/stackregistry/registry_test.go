@@ -185,6 +185,27 @@ func TestRegistryFailurePreservesCauseAndContext(t *testing.T) {
 	}
 }
 
+func TestCopyChunkSizeDiagnostic(t *testing.T) {
+	ref, err := name.ParseReference("registry.example.com/test/stack:latest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := stackbundle.File{Path: "snapshot.age", Size: 3}
+	for _, tc := range []struct{ body, detail string }{
+		{"ab", "bundle chunk snapshot.age truncated: expected 3 bytes, received 2: unexpected EOF"},
+		{"abcd", "bundle chunk snapshot.age exceeds 3 bytes"},
+	} {
+		err := copyChunk(t.Context(), fileLayer{raw: true}, io.NopCloser(strings.NewReader(tc.body)), chunk, io.Discard)
+		if err == nil {
+			t.Fatalf("accepted %d bytes", len(tc.body))
+		}
+		want := "stack bundle pull failed\n  reference: " + ref.Name() + "\n  system error: " + tc.detail
+		if got := failure("pull", ref, err).Error(); got != want {
+			t.Fatalf("size diagnostic = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestRejectsCorruptSourceAndCancelledPush(t *testing.T) {
 	ref := localRegistry(t)
 	source := fixture(t, "payload")

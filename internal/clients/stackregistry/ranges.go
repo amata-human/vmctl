@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -130,9 +131,8 @@ func copyBlobRange(ctx context.Context, client *http.Client, blob name.Digest, s
 		// as error text or expose a signed URL in the diagnostic.
 		return rangeRequestFailure(blob, span, &transport.Error{StatusCode: resp.StatusCode, Request: resp.Request})
 	}
-	wantRange := fmt.Sprintf("bytes %s/%d", span, size)
-	if values := resp.Header.Values("Content-Range"); len(values) != 1 || !strings.EqualFold(values[0], wantRange) {
-		return fmt.Errorf("protected snapshot range response has invalid Content-Range: expected %q", wantRange)
+	if err := checkContentRange(resp.Header.Values("Content-Range"), fmt.Sprintf("bytes %s/%d", span, size)); err != nil {
+		return err
 	}
 	if resp.ContentLength >= 0 && resp.ContentLength != length {
 		return fmt.Errorf("protected snapshot range %s has incorrect Content-Length: expected %d bytes, received %d", span, length, resp.ContentLength)
@@ -153,6 +153,29 @@ func copyBlobRange(ctx context.Context, client *http.Client, blob name.Digest, s
 		return fmt.Errorf("protected snapshot range %s exceeds %d bytes", span, length)
 	}
 	return nil
+}
+
+// A signed endpoint may send arbitrary header text. Display only the bounded
+// numeric interval and total, even when a range is syntactically incorrect.
+var numericContentRange = regexp.MustCompile(`(?i)^bytes [0-9]{1,19}-[0-9]{1,19}/[0-9]{1,19}$`)
+
+func checkContentRange(values []string, want string) error {
+	var received string
+	switch len(values) {
+	case 0:
+		received = "no header"
+	case 1:
+		if strings.EqualFold(values[0], want) {
+			return nil
+		}
+		received = "a malformed header"
+		if numericContentRange.MatchString(values[0]) {
+			received = strconv.Quote(strings.ToLower(values[0]))
+		}
+	default:
+		received = fmt.Sprintf("%d headers", len(values))
+	}
+	return fmt.Errorf("protected snapshot range response has invalid Content-Range: expected %q, received %s", want, received)
 }
 
 func rangeRequestFailure(blob name.Digest, span string, cause error) error {

@@ -4,6 +4,7 @@
 package stackregistry
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -19,6 +20,11 @@ import (
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
+	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/static"
+	"github.com/google/go-containerregistry/pkg/v1/types"
 )
 
 type rangeTestKeychain struct{}
@@ -41,13 +47,18 @@ func TestPullProtectedBlobRanges(t *testing.T) {
 	}})
 
 	type response struct {
-		status       int
-		contentRange string
-		body         string
+		status int
+		header http.Header
+		body   string
 	}
-	valid := response{206, "bytes 8-15/19", payload[8:16]}
+	partial := func(body string, ranges ...string) response {
+		return response{206, http.Header{"Content-Range": ranges}, body}
+	}
+	valid := partial(payload[8:16], "bytes 8-15/19")
+	badLength := partial(payload[8:15], "bytes 8-15/19")
+	badLength.header.Set("Content-Length", "7")
 	const pullError = "stack bundle pull failed\n  reference: %[1]s\n  system error: "
-	const invalidRange = pullError + "protected snapshot range response has invalid Content-Range: expected \"bytes 8-15/19\""
+	const invalidRange = pullError + "protected snapshot range response has invalid Content-Range: expected \"bytes 8-15/19\", received "
 	const ignored = "stack bundle range download failed\n  reference: %[2]s\n  byte range: 8-15\n  expected HTTP status: 206\n  received HTTP status: 200\n  hint: check registry connectivity and retry"
 	const forbidden = "stack bundle pull failed\n  reference: %[1]s\n  hint: run 'vm image login' for this registry and check repository permissions"
 	corrupt := pullError + "bundle chunk checksum does not match for " + file.Path + ": expected " + file.SHA256 + ", received " + digest([]byte(payload[:8]+"XXXXXXXX"+payload[16:])).Hex
@@ -61,13 +72,16 @@ func TestPullProtectedBlobRanges(t *testing.T) {
 		{"full GET accepted", 200, valid, 1, ""},
 		{"full GET forbidden", 403, valid, 1, forbidden},
 		{"valid ranges", 400, valid, 4, ""},
-		{"range ignored", 400, response{200, "", payload}, 3, ignored},
-		{"missing content range", 400, response{206, "", payload[8:16]}, 3, invalidRange},
-		{"wrong interval", 400, response{206, "bytes 7-14/19", payload[8:16]}, 3, invalidRange},
-		{"wrong total", 400, response{206, "bytes 8-15/20", payload[8:16]}, 3, invalidRange},
-		{"short body", 400, response{206, "bytes 8-15/19", payload[8:15]}, 3, pullError + "protected snapshot range 8-15 truncated: expected 8 bytes, received 7: unexpected EOF"},
-		{"long body", 400, response{206, "bytes 8-15/19", payload[8:17]}, 3, pullError + "protected snapshot range 8-15 exceeds 8 bytes"},
-		{"wrong checksum", 400, response{206, "bytes 8-15/19", "XXXXXXXX"}, 4, corrupt},
+		{"range ignored", 400, response{200, nil, payload}, 3, ignored},
+		{"missing content range", 400, partial(payload[8:16]), 3, invalidRange + "no header"},
+		{"duplicate content range", 400, partial(payload[8:16], "bytes 8-15/19", "bytes 8-15/19"), 3, invalidRange + "2 headers"},
+		{"malformed content range", 400, partial(payload[8:16], "https://cdn.example/blob?signature=private"), 3, invalidRange + "a malformed header"},
+		{"wrong interval", 400, partial(payload[8:16], "bytes 7-14/19"), 3, invalidRange + "\"bytes 7-14/19\""},
+		{"wrong total", 400, partial(payload[8:16], "bytes 8-15/20"), 3, invalidRange + "\"bytes 8-15/20\""},
+		{"wrong declared length", 400, badLength, 3, pullError + "protected snapshot range 8-15 has incorrect Content-Length: expected 8 bytes, received 7"},
+		{"short body", 400, partial(payload[8:15], "bytes 8-15/19"), 3, pullError + "protected snapshot range 8-15 truncated: expected 8 bytes, received 7: unexpected EOF"},
+		{"long body", 400, partial(payload[8:17], "bytes 8-15/19"), 3, pullError + "protected snapshot range 8-15 exceeds 8 bytes"},
+		{"wrong checksum", 400, partial("XXXXXXXX", "bytes 8-15/19"), 4, corrupt},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var requests atomic.Int32
@@ -86,14 +100,16 @@ func TestPullProtectedBlobRanges(t *testing.T) {
 					return
 				}
 				replies := []response{
-					{tc.fullStatus, "", payload},
-					{206, "bytes 0-7/19", payload[:8]},
+					{tc.fullStatus, nil, payload},
+					partial(payload[:8], "bytes 0-7/19"),
 					tc.second,
-					{206, "bytes 16-18/19", payload[16:]},
+					partial(payload[16:], "bytes 16-18/19"),
 				}
 				reply := replies[index]
-				if reply.contentRange != "" {
-					w.Header().Set("Content-Range", reply.contentRange)
+				for key, values := range reply.header {
+					for _, value := range values {
+						w.Header().Add(key, value)
+					}
 				}
 				w.WriteHeader(reply.status)
 				// Exercise body-length validation when the CDN streams a range
@@ -152,6 +168,89 @@ func TestPullProtectedBlobRanges(t *testing.T) {
 			entries, err := os.ReadDir(parent)
 			if err != nil || len(entries) != 0 {
 				t.Fatalf("partial output after failed pull: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
+func TestPullProtectedDescriptorMismatch(t *testing.T) {
+	ciphertext := []byte("protected")
+	hash := digest(ciphertext)
+	size := int64(len(ciphertext))
+	image, err := mutate.AppendLayers(empty.Image, static.NewLayer(ciphertext, protectedLayerType))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		sha256 string
+		size   int64
+	}{
+		{"digest", strings.Repeat("0", 64), size},
+		{"size", hash.Hex, size + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := stackbundle.File{Path: "snapshot.tar.zst.age", SHA256: tc.sha256, Size: tc.size}
+			config, err := json.Marshal(stackbundle.Bundle{Version: stackbundle.Version, Protection: &stackbundle.Protection{
+				Format: "tar+zstd+age-v1", Payload: file,
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ref := localRegistry(t)
+			if err := remote.Write(ref, checkpointImage{Image: mutate.MediaType(image, types.OCIManifestSchema1), config: config}); err != nil {
+				t.Fatal(err)
+			}
+			parent := t.TempDir()
+			_, err = (Client{}).Pull(t.Context(), ref, filepath.Join(parent, "bundle"))
+			want := fmt.Sprintf("stack bundle pull failed\n  reference: %s\n  system error: protected snapshot descriptor does not match %s: expected sha256:%s (%d bytes), received %s (%d bytes)", ref.Name(), file.Path, tc.sha256, tc.size, hash, size)
+			if err == nil || err.Error() != want {
+				t.Fatalf("pull error: %v\nwant: %s", err, want)
+			}
+			entries, err := os.ReadDir(parent)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("partial output after failed pull: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
+func TestProtectedBlobRedirect(t *testing.T) {
+	origin := httptest.NewRequest(http.MethodGet, "https://registry.example/blob", nil)
+	for _, tc := range []struct {
+		destination string
+		keepAuth    bool
+		wantError   string
+	}{
+		{"https://registry.example/signed", true, ""},
+		{"https://registry.example:8443/signed", false, ""},
+		{"https://cdn.example/signed", false, ""},
+		{"http://registry.example/signed", false, "unsafe protected snapshot redirect"},
+		{"https://user@cdn.example/signed", false, "unsafe protected snapshot redirect"},
+		{"https://127.0.0.1/signed", false, "protected snapshot redirect points to a private address"},
+	} {
+		t.Run(tc.destination, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.destination, nil)
+			req.Header.Set("Authorization", "Basic registry-credentials")
+			req.Header.Set("Cookie", "session=registry-cookie")
+			req.Header.Set("Referer", "https://registry.example/blob?signature=private")
+			err := checkBlobRedirect(req, []*http.Request{origin})
+			if tc.wantError != "" {
+				if err == nil || err.Error() != tc.wantError {
+					t.Fatalf("redirect error: %v, want %q", err, tc.wantError)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if req.Header.Get("Referer") != "" {
+				t.Error("redirect retained the signed referrer")
+			}
+			for _, header := range []string{"Authorization", "Cookie"} {
+				if present := req.Header.Get(header) != ""; present != tc.keepAuth {
+					t.Errorf("%s present: %t, want %t", header, present, tc.keepAuth)
+				}
 			}
 		})
 	}

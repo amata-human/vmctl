@@ -265,7 +265,8 @@ including unsliced protected snapshots and legacy gzip files, remain readable.
 If a registry returns HTTP 400 for a full GET of an unsliced protected payload
 larger than 256 MiB, `vm stack pull` requests the same blob in 256 MiB ranges.
 It checks each response's byte range and verifies the complete ciphertext's
-SHA-256 before making the checkpoint available for restore.
+SHA-256 before making the checkpoint available for restore. Multipart
+checkpoints and unprotected checkpoints use a full GET for each OCI blob.
 
 Transfers stream payloads;
 push temporarily stages compressed chunks on disk (under `TMPDIR`, or the

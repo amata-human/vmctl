@@ -62,9 +62,17 @@ func (c Client) options(ctx context.Context) []remote.Option {
 }
 
 func failure(operation string, ref name.Reference, cause error) error {
-	var d *diagnostic.Error
-	if errors.As(cause, &d) {
-		return cause
+	if d := diagnostic.Primary(cause); d != nil {
+		var requestErr *url.Error
+		if !errors.As(cause, &requestErr) {
+			return cause
+		}
+		// Preserve a range diagnostic that already classified this request.
+		// A URL error wrapping an inner diagnostic still needs redaction.
+		var classified *url.Error
+		if d.CauseSensitive && errors.As(d.Cause, &classified) && classified == requestErr {
+			return diagnostic.WithRelated(d, cause)
+		}
 	}
 	return registryFailure(operation, ref, cause)
 }
@@ -72,9 +80,13 @@ func failure(operation string, ref name.Reference, cause error) error {
 func registryFailure(operation string, ref name.Reference, cause error) *diagnostic.Error {
 	code := diagnostic.CodeUnavailable
 	hint := ""
+	fields := []diagnostic.Field{{Label: "reference", Value: ref.Name()}}
 	var requestErr *url.Error
 	if errors.As(cause, &requestErr) {
 		hint = "check registry connectivity and retry"
+		if detail := requestErrorDetail(requestErr.Err); detail != "" {
+			fields = append(fields, diagnostic.Field{Label: "system error", Value: detail})
+		}
 	}
 	var response *transport.Error
 	if errors.As(cause, &response) {
@@ -91,7 +103,7 @@ func registryFailure(operation string, ref name.Reference, cause error) *diagnos
 	if errors.Is(cause, context.DeadlineExceeded) {
 		code = diagnostic.CodeTimeout
 	}
-	return &diagnostic.Error{Code: code, Summary: "stack bundle " + operation + " failed", Fields: []diagnostic.Field{{Label: "reference", Value: ref.Name()}}, Hint: hint, Cause: cause, CauseSensitive: response != nil || requestErr != nil}
+	return &diagnostic.Error{Code: code, Summary: "stack bundle " + operation + " failed", Fields: fields, Hint: hint, Cause: cause, CauseSensitive: response != nil || requestErr != nil}
 }
 
 // Chunks are ordered by their bundle-relative paths. The config retains the
@@ -415,10 +427,15 @@ func copyChunk(ctx context.Context, layer v1.Layer, compressed io.ReadCloser, ch
 	if err != nil {
 		return err
 	}
-	var extra [1]byte
-	count, endErr := z.Read(extra[:])
-	if n != chunk.Size || count != 0 || endErr != io.EOF {
-		return fmt.Errorf("bundle chunk size or checksum does not match: %s: %w", chunk.Path, errors.Join(endErr, errors.New("integrity check failed")))
+	if n != chunk.Size {
+		return fmt.Errorf("bundle chunk %s truncated: expected %d bytes, received %d: %w", chunk.Path, chunk.Size, n, io.ErrUnexpectedEOF)
+	}
+	extra, err := io.Copy(io.Discard, io.LimitReader(contextReader{ctx, z}, 1))
+	if err != nil {
+		return err
+	}
+	if extra != 0 {
+		return fmt.Errorf("bundle chunk %s exceeds %d bytes", chunk.Path, chunk.Size)
 	}
 	return nil
 }
